@@ -1,4 +1,10 @@
-# Assistente SIAP — Correção de Provas 0.28.2
+# Assistente SIAP — fonte atual 0.28.109
+
+Esta pasta foi sincronizada em 02/12/2026 com os arquivos da extensão 0.28.109 instalada no Chrome. `manifest.json` é a referência de versão deste código. Antes de qualquer novo ajuste, confira também a versão instalada ou publicada; veja `AGENTS.md`. As seções numeradas abaixo registram etapas históricas, não a versão atual.
+
+## Regra atual de acesso
+
+A Correção de Provas é um recurso gratuito do Carômetro. O botão próprio do Carômetro instala/conecta esta extensão, e a correção não exige crédito, pagamento, concessão ou licença ativa do Assistente SIAP. Planejamento, conteúdo, frequência e PEI continuam sob a licença do Assistente. A migração local `163_exam_correction_free_carometro_only.sql` precisa ser aplicada antes de a regra entrar em vigor no serviço remoto.
 
 O fluxo de correção agora concentra gabarito, escolha do aluno, leitura e conferência no celular. O painel do SIAP faz o lançamento final dos resultados confirmados. Veja `../../services/siap-exam/README.md` para os limites e validação atuais. A pasta local foi atualizada; o Chrome requer recarregar a extensão. Nenhuma publicação na Web Store.
 

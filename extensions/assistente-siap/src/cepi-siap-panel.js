@@ -2,15 +2,20 @@
   'use strict';
   const Dom=window.CepiSiapDom;
   const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  let host=null,room=null,status=null,snapshot=null,entries=[],skipped=[],busy=false,message='',messageState='info';
+  let host=null,room=null,status=null,snapshot=null,entries=[],skipped=[],busy=false,message='',messageState='info',fallback=false,timer=null;
   const send=data=>chrome.runtime.sendMessage(data);
   async function refresh(){
     if(busy)return;
-    busy=true;message='Buscando os gabaritos lidos no Carômetro…';messageState='loading';draw();
+    busy=true;
     try{
       const found=await send({type:'SIAP_CEPI_ROOM_GET'});
       room=found?.room||null;
-      if(!room || room.meta?.examType!=='bloco')throw new Error('Nenhuma leitura de prova de bloco foi encontrada. Abra a prova no Meu CEPI e conecte o celular.');
+      if(!room || room.meta?.examType!=='bloco'){
+        status=null;entries=[];skipped=[];
+        if(!fallback){fallback=true;window.SiapExamPanel?.mount(host);}
+        return;
+      }
+      fallback=false;message='Buscando os gabaritos lidos no Carômetro…';messageState='loading';draw();
       const result=await send({type:'SIAP_EXAM_API',action:'status',room:room.id,token:room.desktop});
       if(!result?.ok)throw new Error(result?.error||'Não foi possível consultar os cartões.');
       status=result;
@@ -20,7 +25,7 @@
       message=entries.length?`${entries.length} gabarito(s) lido(s) trazido(s) para o SIAP. Confira os alunos e envie os cartões.${skipped.length?` ${skipped.length} não pode(m) ser lançado(s); veja abaixo.`:''}`:'Nenhum cartão conferido foi encontrado. Confira as leituras no Carômetro e atualize novamente.';
       messageState=entries.length?'success':'info';
     }catch(error){status=null;entries=[];skipped=[];message=error.message||'Não foi possível atualizar os cartões.';messageState='error';}
-    finally{busy=false;draw();}
+    finally{busy=false;if(!fallback)draw();}
   }
   function draw(){
     if(!host)return;
@@ -54,7 +59,9 @@
   }
   function mount(container){
     if(host===container)return;
-    host=container;message='Clique em Atualizar cartões para buscar as leituras do Carômetro.';messageState='info';draw();
+    clearInterval(timer);
+    host=container;fallback=false;message='Verificando a sessão do Meu CEPI…';messageState='info';draw();refresh();
+    timer=setInterval(()=>{if(host?.isConnected&&fallback)refresh();},4000);
   }
   window.CepiSiapPanel=Object.freeze({supports:Dom.supports,mount});
 })();

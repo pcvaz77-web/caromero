@@ -190,10 +190,10 @@ test('troca de disciplina nao reutiliza QR de portugues',async()=>{
  }finally{app.dom.window.close();}
 });
 
-test('leitura do QR atualiza credito disponivel para bloco em andamento',async()=>{
+test('leitura do QR não altera crédito do Assistente na correção gratuita',async()=>{
  const app=await setup({mobile:true,scanRequested:true});try{
   await app.tick();
-  assert.deepEqual(app.accessUpdates.at(-1),{active:true,status:'block',credits:0,openBlocks:1});
+  assert.equal(app.accessUpdates.length,0);
  }finally{app.dom.window.close();}
 });
 

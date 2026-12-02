@@ -190,10 +190,10 @@
   }
   $('send').onclick = enqueue;
   const Core=window.SiapExamCore;
-  function fillStudents(select, value='') {
+  function fillStudents(select, value='', available=roster) {
     select.replaceChildren();
     const blank=document.createElement('option');blank.value='';blank.textContent='Selecione o aluno';select.append(blank);
-    for(const r of roster){const option=document.createElement('option');option.value=r.id;option.textContent=r.name;select.append(option);}
+    for(const r of available){const option=document.createElement('option');option.value=r.id;option.textContent=r.name;select.append(option);}
     select.value=value;
   }
   function answerGrid(target, values, alphabet, onChange, key=null) {
@@ -226,7 +226,10 @@
     if($('manual-key'))$('manual-key').hidden=keyReady||!assessment||keyDraftId==='manual';
     if($('camera-manual'))$('camera-manual').hidden=true;
     const selected=$('student-select').value;
-    if($('student-select').dataset.roster!==JSON.stringify(roster)) {fillStudents($('student-select'),selected);$('student-select').dataset.roster=JSON.stringify(roster);}
+    const reviewed=new Set(status.items.filter(i=>i.kind==='student'&&!i.discarded&&i.review?.reviewed).map(i=>i.review.studentId));
+    const remaining=roster.filter(r=>!reviewed.has(r.id));
+    const selectionKey=JSON.stringify(remaining);
+    if($('student-select').dataset.roster!==selectionKey) {fillStudents($('student-select'),remaining.some(r=>r.id===selected)?selected:'',remaining);$('student-select').dataset.roster=selectionKey;}
     $('student-choice').hidden=!keyReady;
     document.body.classList.toggle('mobile-reviewing',!$('key-review').hidden||!$('mobile-result').hidden);
     if(keyReady && !roster.length) $('mobile-summary').textContent='Abra a avaliação da turma no SIAP para trazer os nomes. Você pode continuar fotografando.';

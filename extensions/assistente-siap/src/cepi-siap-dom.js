@@ -4,26 +4,16 @@
   const normStudentName=value=>norm(String(value||'').replace(/^\s*\d+\s*(?:[.)\-–:]\s*|\s+)/,''));
   function supports(doc){
     const table=doc.getElementById('cphFuncionalidade_cphCampos_gdvLista');
-    const assessment=String(doc.getElementById('cphFuncionalidade_cphCampos_avaliacao')?.value||'');
-    const cepiBlock=/\bBloco\s*[1-6]\s+do\s+CEPI\b/i.test(assessment);
-    const cpBlock=/\bCiclo\s*1\s*[-–]\s*Bloco\s*[1-6]\s*[-–]/i.test(assessment);
-    return !!table&&(cepiBlock||cpBlock)&&[...table.rows].some(row=>row.cells?.[0]?.textContent?.trim()==='Aluno'&&[...row.cells].some(cell=>cell.textContent.trim()==='1'));
+    return !!table&&[...table.rows].some(row=>row.cells?.[0]?.textContent?.trim()==='Aluno'&&[...row.cells].some(cell=>cell.textContent.trim()==='1'));
   }
   function snapshot(doc,meta,key){
     if(!supports(doc))throw new Error('Abra no SIAP a avaliação de acertos por questão.');
     const p='cphFuncionalidade_cphCampos_',value=name=>String((doc.getElementById(p+name)||doc.getElementById(name))?.value||'').trim();
     const table=doc.getElementById(p+'gdvLista');
     const context={grade:value('txtSerie'),term:value('txtBimestre'),className:value('txtTurma'),subject:value('txtDisciplina'),stage:value('txtComposicao'),assessment:value('avaliacao'),total:Number(value('txtTotaldeQuestoes'))};
-    const heading=doc.getElementById('h3TituloFuncionalidade');
-    const before=doc.body?.textContent?.split(heading?.textContent||'\uffff')[0]||'';
-    const year=before.match(/20\d{2}/)?.[0];
-    const schoolWords=norm(meta?.schoolName).split(' ').filter(word=>word.length>1&&!['CEPI','ESCOLA','ESTADUAL','COLEGIO','EDU','CAMPO','DE','DA','DO','DOS','DAS'].includes(word));
-    const siapHeader=norm(before);
-    if(!schoolWords.length||schoolWords.some(word=>!siapHeader.split(' ').includes(word)))throw new Error(`A escola do SIAP não coincide com o cabeçalho salvo nesta leitura: "${meta?.schoolName||'não informado'}". Confira o nome da escola nas duas telas; se alterou o cabeçalho após gerar o QR Code, clique em Registrar correções conferidas no Carômetro e atualize os cartões novamente.`);
     const subject=(meta?.subjectMap||[]).find(item=>norm(item.subject)===norm(context.subject));
     const numbers=subject?.numbers;
-    if(!year||year!==String(meta?.academicYear)||!norm(context.className)||norm(context.className)!==norm(meta?.className)||norm(context.stage)!==norm(meta?.stage==='medio'?'Ensino Médio':'Ensino Fundamental')&&!(meta?.stage==='fundamental_ii'&&/FUNDAMENTAL/.test(norm(context.stage)))||!new RegExp('\\b'+Number(meta?.bimester)+'\\s*[ºO]?\\s*BIMESTRE','i').test(norm(context.term))||!new RegExp('\\bBLOCO\\s*'+Number(meta?.blockNumber)+'\\b','i').test(norm(context.assessment)))throw new Error('Ano, etapa, bimestre, turma ou bloco do SIAP não coincide com a prova selecionada no Carômetro.');
-    if(!Array.isArray(numbers)||!numbers.length||context.total!==numbers.length||new Set(numbers).size!==numbers.length||numbers.some(n=>!Number.isInteger(n)||n<1||n>key?.answers?.length))throw new Error('A disciplina ou a quantidade de questões do SIAP não coincide com a divisão salva no Carômetro.');
+    if(!Array.isArray(numbers)||!numbers.length||context.total!==numbers.length||new Set(numbers).size!==numbers.length||numbers.some(n=>!Number.isInteger(n)||n<1||n>key?.answers?.length))throw new Error(`Não é seguro preencher os quadradinhos: a disciplina ${context.subject||'não identificada'} ou suas ${context.total||0} questões não correspondem à divisão do gabarito no Carômetro.`);
     const header=[...table.rows].find(row=>row.cells?.[0]?.textContent?.trim()==='Aluno'&&row.cells.length>5);
     if(!header||[...header.cells].slice(5,5+context.total).some((cell,i)=>Number(cell.textContent.trim())!==i+1))throw new Error('Numeração das questões no SIAP inesperada.');
     const roster=[...table.rows].filter(row=>/^\d+\s*-/.test(row.cells?.[0]?.textContent?.trim()||'')).map(row=>{
@@ -32,8 +22,8 @@
       const unavailable=[...row.querySelectorAll('img')].some(img=>/transfer|inativ|aband|cancel|falec|deixou/i.test([img.title,img.alt].join(' ')))||boxes.every(box=>box.disabled);
       return {name:label.replace(/^\d+\s*-\s*/,''),unavailable,boxes,row};
     });
-    if(!roster.length||new Set(roster.map(row=>norm(row.name))).size!==roster.length)throw new Error('A lista do SIAP está vazia ou contém nomes repetidos.');
-    return {context,numbers,roster,signature:JSON.stringify([year,context.stage,context.grade,context.term,context.className,context.subject,context.assessment,context.total,roster.map(row=>norm(row.name))])};
+    if(!roster.length||new Set(roster.map(row=>normStudentName(row.name))).size!==roster.length)throw new Error('A lista do SIAP está vazia ou contém nomes repetidos.');
+    return {context,numbers,roster,signature:JSON.stringify([norm(context.subject),numbers,context.total,roster.map(row=>[normStudentName(row.name),row.boxes.map(box=>box.id)])])};
   }
   function plan(snapshot,status,key){
     const byName=new Map(snapshot.roster.map(row=>[normStudentName(row.name),row]));
