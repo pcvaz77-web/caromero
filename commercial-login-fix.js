@@ -146,8 +146,15 @@ function initializeCommercialLoginFix() {
   window.addEventListener('online', checkVisibleSession);
   document.addEventListener('visibilitychange', checkVisibleSession);
   db.auth.onAuthStateChange((event) => {
-    // Nenhuma chamada Auth assíncrona dentro deste callback (evita bloqueio do SDK).
-    if (event === 'SIGNED_OUT') returnToLogin();
+    if (event !== 'SIGNED_OUT') return;
+    // Uma resposta SIGNED_OUT atrasada da sessão anterior não pode apagar
+    // uma sessão nova que acabou de entrar. Confere o estado persistido fora
+    // do callback (o SDK não deve ser chamado de forma assíncrona nele).
+    setTimeout(() => {
+      db.auth.getSession().then(({ data, error }) => {
+        if (error || !data?.session?.user) returnToLogin();
+      }).catch(() => returnToLogin());
+    }, 100);
   });
 
   async function ensureSchoolSwitcherVisibility() {
