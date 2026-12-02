@@ -45,6 +45,40 @@ test('painel preenche lote confirmado e exige Salvar no SIAP mesmo quando comple
     assert.match(app.container.textContent,/clique em Salvar/);
   }finally{app.dom.window.close();}
 });
+
+test('preenche os acertos de todos os presentes em um único clique e confere o lote',async()=>{
+  const app=await setup();
+  try {
+    const rows=[...app.w.document.querySelectorAll('#cphFuncionalidade_cphCampos_gdvLista tr')].slice(1);
+    for (const row of rows) {row.cells[1].querySelector('input').checked=true;row.cells[2].querySelector('input').checked=false;}
+    app.items.push({...structuredClone(app.items[1]),id:crypto.randomUUID(),result:{...structuredClone(app.items[1].result),name:'MARIA TESTE',answers:Array(15).fill('A')}});
+    await app.tick();
+    app.container.querySelector('[data-exam=prepare]').click();await settle();
+    assert.equal(rows[0].cells[5].querySelector('input').value,'14');
+    assert.equal(rows[1].cells[5].querySelector('input').value,'15');
+    assert.equal(app.getState().queue.phase,'bulk-verify');
+    assert.equal(app.getSaves(),0);
+    await app.tick();
+    assert.equal(app.getState().queue.phase,'done');
+    assert.equal(app.getSaves(),0);
+  } finally {app.dom.window.close();}
+});
+
+test('lote imediato pausa se o SIAP apagar um acerto antes da conferência',async()=>{
+  const app=await setup();
+  try {
+    const row=app.w.document.querySelectorAll('#cphFuncionalidade_cphCampos_gdvLista tr')[1];
+    row.cells[1].querySelector('input').checked=true;
+    row.cells[2].querySelector('input').checked=false;
+    app.container.querySelector('[data-exam=prepare]').click();await settle();
+    assert.equal(app.getState().queue.phase,'bulk-verify');
+    row.cells[5].querySelector('input').value='';
+    await app.tick();
+    assert.equal(app.getState().queue.paused,true);
+    assert.equal(app.getState().appliedByCall,undefined);
+    assert.equal(app.getSaves(),0);
+  } finally {app.dom.window.close();}
+});
 test('lista de possíveis faltas não mostra aluno com lançamento já salvo na chamada',async()=>{
   const app=await setup({html:fixture({filled:'9'})});
   try{
