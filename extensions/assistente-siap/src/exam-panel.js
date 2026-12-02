@@ -270,7 +270,9 @@
       // SIAP may have saved or reset fields during its idle reload. Replay only
       // after the teacher requests it, using the same reviewed batch and call.
       q.index = 0; q.phase = 'presence'; q.attempts = 0; q.paused = false;
-      await save(); message = 'Reaplicando o lote revisado. Confira os campos e salve no SIAP ao terminar.'; await advance(); scheduleBatch();
+      await save(); message = 'Reaplicando o lote revisado. Confira os campos e salve no SIAP ao terminar.';
+      if (!await fillBulk()) await advance();
+      scheduleBatch();
     },
     async adopt() {
       const now = current(); if (!canAdopt(now)) throw new Error('Outra turma ou avaliação. Inicie uma nova sessão.');
@@ -337,7 +339,9 @@
       Dom.preflight(assertContext(),entries,call);
       const autoSave = false;
       state.queue = { entries, call, index: 0, phase: 'presence', attempts: 0, paused: false, signature: now.signature, revision:revision(remote), autoSave, keySignature: JSON.stringify(remote.key), itemIds: (remote.items||[]).filter(i=>!i.discarded).map(i=>i.id) };
-      await save(); message = 'Preenchendo o lote revisado…'; await advance(); scheduleBatch();
+      await save(); message = 'Preenchendo o lote revisado…';
+      if (!await fillBulk()) await advance();
+      scheduleBatch();
     }
   };
   async function refresh() {
@@ -361,6 +365,29 @@
       }
     }
   }
+  async function fillBulk() {
+    const q=state?.queue, now=assertContext();
+    if (!q || now.questionMode || q.entries.some(entry=>!entry.present)) return false;
+    const controls=q.entries.map(entry=>({entry,control:Dom.controls(now,entry.id,q.call)}));
+    if (controls.some(({control:c})=>!c.present.checked || c.absent.checked || c.otherPresent.checked || !c.field || c.field.disabled || /__doPostBack|WebForm_DoPostBackWithOptions/i.test([c.field.getAttribute('oninput'),c.field.getAttribute('onchange'),c.field.oninput,c.field.onchange].join(' ')))) return false;
+    q.phase='bulk-verify'; await save();
+    try {
+      for (const {entry,control:c} of controls) {
+        c.field.value=String(entry.correct);
+        c.field.dispatchEvent(new Event('input',{bubbles:true}));
+        c.field.dispatchEvent(new Event('change',{bubbles:true}));
+        assertContext();
+      }
+      notify(`Acertos de ${q.entries.length} aluno(s) preenchidos. Conferindo o lote antes de salvar no SIAP.`);
+    } catch(e) { q.paused=true; await save(); throw e; }
+    return true;
+  }
+  function recordApplied(now,q,entry) {
+    state.appliedByCall ||= {};state.appliedByCall[now.signature] ||= {};state.appliedByCall[now.signature][q.call] ||= [];
+    if(!state.appliedByCall[now.signature][q.call].includes(entry.id))state.appliedByCall[now.signature][q.call].push(entry.id);
+    state.appliedKeySignature ||= JSON.stringify(remote.key);
+    state.applied ||= {}; state.applied[now.signature] ||= []; if (!state.applied[now.signature].includes(entry.id)) state.applied[now.signature].push(entry.id);
+  }
   async function advance() {
     const q = state?.queue;
     if (applying || !q || q.paused || q.phase === 'done') return;
@@ -372,6 +399,16 @@
       await refresh();now=assertContext();
       if(!q.revision || q.revision!==revision(remote)) throw new Error('O gabarito ou as capturas mudaram. Cancele o restante do lote e confira os resultados antes de enviar novamente.');
       if(rendered!==JSON.stringify(remote)) draw();
+      if (q.phase==='bulk-verify') {
+        for (const entry of q.entries) {
+          const c=Dom.controls(now,entry.id,q.call);
+          if (!c.present.checked || c.absent.checked || c.otherPresent.checked || !c.field || c.field.disabled || c.field.value.trim()==='' || Number(c.field.value)!==entry.correct) throw new Error(`O SIAP não manteve os acertos de ${entry.name || entry.id}. Confira o lote.`);
+        }
+        for (const entry of q.entries) recordApplied(now,q,entry);
+        q.index=q.entries.length; q.phase='done'; await save();draw();
+        notify('Identificados preenchidos. Confira os campos, complete manualmente as pendências e clique em Salvar no SIAP.');
+        return;
+      }
       const entry = q.entries[q.index];
       if (!entry) {
         await refresh();
@@ -415,10 +452,7 @@
         }
         if (c.field.value.trim() !== '') throw new Error('O SIAP não limpou o acerto do aluno marcado como ausente. Confira este aluno.');
       }
-      state.appliedByCall ||= {};state.appliedByCall[now.signature] ||= {};state.appliedByCall[now.signature][q.call] ||= [];
-      if(!state.appliedByCall[now.signature][q.call].includes(entry.id))state.appliedByCall[now.signature][q.call].push(entry.id);
-      state.appliedKeySignature ||= JSON.stringify(remote.key);
-      state.applied ||= {}; state.applied[now.signature] ||= []; if (!state.applied[now.signature].includes(entry.id)) state.applied[now.signature].push(entry.id);
+      recordApplied(now,q,entry);
       q.index++; q.phase = 'presence'; q.attempts = 0; await save();
       updateReadiness();
       notify(`Preenchidos ${q.index} de ${q.entries.length}. Aguarde antes de salvar.`);
@@ -432,7 +466,7 @@
   }
   function batchDelay() {
     const q=state?.queue;
-    return q?.attempts ? 500 : q?.phase==='wait' || q?.phase==='verify' || q?.phase==='clear-absent-score' ? 100 : 0;
+    return q?.attempts ? 500 : q?.phase==='wait' || q?.phase==='verify' || q?.phase==='clear-absent-score' || q?.phase==='bulk-verify' ? 100 : 0;
   }
   async function tick() {
     clearTimeout(timer);
