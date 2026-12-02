@@ -2,10 +2,15 @@ importScripts("exam-config.js", "exam-worker.js");
 const AI_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/generate-siap-ai-draft";
 const SUPABASE_ANON_KEY = "sb_publishable_i9jmKG8G71dlwz_K-Eg3sA_StMOS1Jn";
 const ACTIVITY_SETTING_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/platform_settings?select=show_activity_site&id=eq.true";
+const SIAP_ANNOUNCEMENT_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/siap_assistant_announcement?select=title,message_body,media_type,media_url,link_label,link_url,theme_key,theme_color,theme_text_color,theme_image_url,notice_color,notice_text_color,notice_button_color,updated_at&active=eq.true&limit=1";
+const SIAP_ANNOUNCEMENT_LEGACY_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/siap_assistant_announcement?select=title,message_body,media_type,media_url,updated_at&active=eq.true&limit=1";
+const SIAP_HEADER_CAMPAIGN_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/rpc/get_siap_header_campaign";
 let accountGeneration = 0;
+let pendingRevocationPromise = null;
+const aiRequests = new Map();
 const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 
-async function callAssistantApi(session, payload) {
+async function callAssistantApi(session, payload, signal, requestId) {
   const accessToken = typeof session === "string" ? session : session?.accessToken;
   const deviceToken = typeof session === "object" ? session?.deviceToken : "";
   const response = await fetch(AI_ENDPOINT, {
@@ -16,7 +21,8 @@ async function callAssistantApi(session, payload) {
       "apikey":SUPABASE_ANON_KEY,
       "Content-Type":"application/json"
     },
-    body:JSON.stringify(payload)
+    body:JSON.stringify(requestId && payload && typeof payload === "object" ? { ...payload, requestId } : payload),
+    ...(signal ? { signal } : {})
   });
   const data = await response.json().catch(() => ({}));
   return { response, data };
@@ -32,7 +38,8 @@ async function readActivitySiteVisibility() {
 }
 
 async function readConnectedSession() {
-  await retryPendingRevocation();
+  // Revogações pendentes nunca podem bloquear a leitura da sessão nem a geração de IA.
+  void retryPendingRevocation();
   if ((await chrome.storage.local.get("assistantSignedOut")).assistantSignedOut) return null;
   const { carometroAiDeviceSession } = await chrome.storage.local.get("carometroAiDeviceSession");
   const deviceExpiresAt = Number(carometroAiDeviceSession?.expiresAt || 0);
@@ -45,12 +52,21 @@ async function readConnectedSession() {
 }
 
 async function retryPendingRevocation() {
-  const { pendingAssistantRevocation } = await chrome.storage.local.get("pendingAssistantRevocation");
-  if (typeof pendingAssistantRevocation !== "string" || !pendingAssistantRevocation) return;
-  try {
-    const { response } = await callAssistantApi({deviceToken:pendingAssistantRevocation}, {action:"revoke_device_session"});
-    if (response.ok || response.status === 401) await chrome.storage.local.remove("pendingAssistantRevocation");
-  } catch { /* Retentar quando o navegador voltar a consultar a sessão. */ }
+  if (pendingRevocationPromise) return pendingRevocationPromise;
+  pendingRevocationPromise = (async () => {
+    try {
+      const { pendingAssistantRevocation } = await chrome.storage.local.get("pendingAssistantRevocation");
+      if (typeof pendingAssistantRevocation !== "string" || !pendingAssistantRevocation) return;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        const { response } = await callAssistantApi({deviceToken:pendingAssistantRevocation}, {action:"revoke_device_session"}, controller.signal);
+        if (response.ok || response.status === 401) await chrome.storage.local.remove("pendingAssistantRevocation");
+      } catch { /* Retentar quando o navegador voltar a consultar a sessão. */ }
+      finally { clearTimeout(timeout); }
+    } catch { /* O armazenamento indisponível também não pode impedir o uso normal da extensão. */ }
+  })().finally(() => { pendingRevocationPromise = null; });
+  return pendingRevocationPromise;
 }
 
 async function renewLocalDeviceSession(session, data) {
@@ -72,6 +88,28 @@ async function broadcastLicense(license) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type === 'ASSISTENTE_SIAP_GET_ANNOUNCEMENT') {
+    fetch(SIAP_ANNOUNCEMENT_URL, {
+      headers:{ apikey:SUPABASE_ANON_KEY },
+      cache:'no-store', signal:AbortSignal.timeout(12000)
+    }).then(async response => {
+      if (response.status === 400) response = await fetch(SIAP_ANNOUNCEMENT_LEGACY_URL, {
+        headers:{ apikey:SUPABASE_ANON_KEY }, cache:'no-store', signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) return respond({ok:false});
+      const rows = await response.json();
+      respond({ok:true,announcement:Array.isArray(rows) ? rows[0] || null : null});
+    }).catch(() => respond({ok:false}));
+    return true;
+  }
+  if (message?.type === 'ASSISTENTE_SIAP_GET_HEADER_CAMPAIGN') {
+    fetch(SIAP_HEADER_CAMPAIGN_URL,{
+      method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:'{}',
+      cache:'no-store',signal:AbortSignal.timeout(12000)
+    }).then(async response => respond(response.ok ? {ok:true,campaign:await response.json()} : {ok:false}))
+      .catch(() => respond({ok:false}));
+    return true;
+  }
   if (message?.type === 'SIAP_CEPI_ROOM_GET') {
     let url;
     try { url=new URL(sender.tab?.url||''); } catch {}
@@ -241,26 +279,82 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return true;
   }
 
+  if (message?.type === "ASSISTENTE_SIAP_AI_DRAFT_CANCEL") {
+    const requestId = typeof message.requestId === "string" ? message.requestId.slice(0, 80) : "";
+    const request = aiRequests.get(requestId);
+    if (request) {
+      request.cancelled = true;
+      request.controller.abort();
+    }
+    respond({ok:true,cancelled:!!request});
+    return;
+  }
+
   if (message?.type === "ASSISTENTE_SIAP_AI_DRAFT") {
-    readConnectedSession().then(async (session) => {
-      if (!session) {
-        respond({ ok:false, code:"ASSISTANT_SESSION_REQUIRED", message:"A sessão do Assistente SIAP não está disponível neste navegador. As prévias foram preservadas; reative o acesso à extensão e tente novamente." });
+    const requestId = typeof message.requestId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(message.requestId)
+      ? message.requestId : globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let replied = false;
+    const reply = (result) => {
+      if (replied) return;
+      replied = true;
+      try { respond({...result,requestId}); } catch { /* A aba pode ter sido fechada enquanto a solicitação terminava. */ }
+    };
+    const request = {controller:new AbortController(),cancelled:false};
+    aiRequests.set(requestId,request);
+    (async () => {
+      let session;
+      try { session = await readConnectedSession(); }
+      catch {
+        reply({ ok:false, code:"ASSISTANT_SESSION_READ_FAILED", message:"Não foi possível ler a sessão da extensão. Reabra o Assistente SIAP e tente gerar a prévia novamente." });
         return;
       }
-      try {
-        const { response, data } = await callAssistantApi(session, message.payload || {});
-        if (response.status === 401 && session.deviceToken) await chrome.storage.local.remove("carometroAiDeviceSession");
-        if (response.ok) await renewLocalDeviceSession(session, data);
-        if (!response.ok || data?.ok !== true) {
-          respond({ ok:false, code:data?.code || "AI_REQUEST_FAILED", license:data?.license || null, message:data?.code === "free_limit_reached" ? "O limite gratuito desta função terminou. Assine para continuar." : data?.code === "license_expired" ? "Seu acesso ao Assistente SIAP terminou. Assine para continuar utilizando o assistente." : data?.code === "guidance_not_followed" ? "O Assistente não conseguiu cumprir toda a orientação nesta tentativa. Nenhum campo foi preenchido nem houve consumo de uso. Você pode tentar gerar novamente sem alterar sua orientação." : "Não foi possível gerar o texto com IA agora." });
-          return;
-        }
-        if (data?.license) await broadcastLicense(data.license);
-        respond({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], license:data.license || null });
-      } catch {
-        respond({ ok:false, code:"AI_CONNECTION_FAILED", message:"O servidor de IA não respondeu. Tente novamente." });
+      if (!session) {
+        reply({ ok:false, code:"ASSISTANT_SESSION_REQUIRED", message:"A sessão do Assistente SIAP não está disponível neste navegador. As prévias foram preservadas; reative o acesso à extensão e tente novamente." });
+        return;
       }
-    });
+      let response, data;
+      const timeout = setTimeout(() => request.controller.abort(), 57000);
+      try {
+        ({ response, data } = await callAssistantApi(session, message.payload || {}, request.controller.signal, requestId));
+      } catch (error) {
+        const cancelled = request.cancelled;
+        reply({ ok:false, code:cancelled ? "AI_REQUEST_CANCELLED" : request.controller.signal.aborted ? "AI_REQUEST_TIMEOUT" : "AI_CONNECTION_FAILED",
+          message:cancelled ? "A geração foi cancelada porque outra prévia do lote falhou." : request.controller.signal.aborted ? `A geração ultrapassou o limite do servidor. Tente novamente; nada foi salvo. Protocolo ${requestId}.` : `Não foi possível conectar ao servidor de IA. Tente novamente. Protocolo ${requestId}.` });
+        return;
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (response.status === 401 && session.deviceToken) {
+        try { await chrome.storage.local.remove("carometroAiDeviceSession"); } catch {}
+      }
+      if (!response.ok || data?.ok !== true) {
+        const messages = {
+          free_limit_reached:"O limite gratuito desta função terminou. Assine para continuar.",
+          license_expired:"Seu acesso ao Assistente SIAP terminou. Assine para continuar utilizando o assistente.",
+          guidance_not_followed:"O Assistente não conseguiu cumprir toda a orientação nesta tentativa. Nenhum campo foi preenchido nem houve consumo de uso. Você pode tentar gerar novamente sem alterar sua orientação.",
+          upstream_timeout:"A IA demorou além do limite do servidor. Tente novamente; nada foi salvo.",
+          rate_limit:"A IA está recebendo muitas solicitações. Aguarde alguns segundos e tente novamente.",
+          quota_exhausted:"O saldo ou limite de uso da API de IA foi atingido. Avise o administrador do Assistente SIAP.",
+          upstream_auth_failed:"A credencial configurada para a IA foi recusada. Avise o administrador do Assistente SIAP.",
+          model_unavailable:"O modelo de IA configurado não está disponível. Avise o administrador do Assistente SIAP.",
+          upstream_request_rejected:"A IA recusou o formato desta solicitação. Nenhum campo foi preenchido; informe o suporte com o protocolo.",
+          upstream_unavailable:"O serviço de IA está temporariamente indisponível. Tente novamente em instantes.",
+          invalid_model_output:"A IA não devolveu os quatro campos no formato esperado. Nenhum campo foi preenchido; tente novamente.",
+          request_cancelled:"A geração foi cancelada porque outra prévia do lote falhou.",
+        };
+        const messageText = messages[data?.code] || "Não foi possível gerar o texto com IA agora.";
+        reply({ ok:false, code:data?.code || "AI_REQUEST_FAILED", license:data?.license || null, message:`${messageText} Protocolo ${data?.requestId || requestId}.` });
+        return;
+      }
+      if (response.ok) {
+        try { await renewLocalDeviceSession(session, data); } catch {}
+      }
+      if (data?.license) {
+        try { await broadcastLicense(data.license); } catch {}
+      }
+      reply({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], license:data.license || null, durationMs:data.durationMs || null });
+    })().catch(() => reply({ ok:false, code:"AI_CONNECTION_FAILED", message:"Ocorreu um erro inesperado na extensão. Tente gerar a prévia novamente." }))
+      .finally(() => { if (aiRequests.get(requestId) === request) aiRequests.delete(requestId); });
     return true;
   }
 

@@ -1,7 +1,13 @@
-# Correção de Provas — 0.28.4
+# Correção de Provas por QR Code
+
+O painel da extensão está em `extensions/assistente-siap`, cuja versão atual confirmada em 02/12/2026 é 0.28.109. Antes de publicar o serviço, compare `public/` com o domínio em produção; consulte `AGENTS.md`. As seções com números de versão abaixo são histórico de implementações.
+
+## Regra atual de acesso
+
+A Correção de Provas é gratuita e acessada pelo botão próprio dentro do Carômetro. Uma conta autenticada conecta a extensão; não se consulta licença, concessão, crédito ou pagamento para abrir e usar a correção. A licença do Assistente SIAP continua independente e protege planejamento, conteúdo, frequência e PEI. A migração local `supabase/migrations/163_exam_correction_free_carometro_only.sql` ainda precisa ser aplicada no banco remoto para ativar o novo acesso.
 
 Serviço: https://correcao.sistemacarometro.com.br · Worker `correcao-de-provas`.
-Extensão de desenvolvimento: `extensions/assistente-siap`. Instalação local: `C:/Users/pcvaz/Documents/Codex/Assistente-SIAP-v0.22.0` (o nome histórico da pasta não indica a versão do manifesto).
+Fonte da extensão: `extensions/assistente-siap` (manifesto 0.28.109 em 02/12/2026). Verifique a versão instalada ou publicada antes de distribuir uma atualização.
 
 ## Fluxo atual
 
@@ -56,9 +62,9 @@ Leitura oficial com disciplina conhecida retorna somente números impressos, mar
 
 Página móvel com identidade Carômetro, azul/marinho, seletor nativo arredondado, nomes em destaque e foco visível. Conferida em viewport de 390×844. Alterações desta etapa são no serviço; extensão permanece 0.26.0.
 
-## Concessão específica de Correção de Provas
+## Modelo anterior de concessão
 
-Migration 140 cria acesso independente por conta, administrado exclusivamente pelo proprietário. A função de licença retorna examAccess; o serviço exige esse acesso para criar e renovar a sessão, recusando licença geral isolada. A sessão não ultrapassa a validade da concessão. Revogação detectada no heartbeat pausa a sessão (normalmente até 45 segundos). Não há concessões automáticas. Painel com conceder, renovar, cancelar, dias, data final e permanente; as escolas apenas agrupam os usuários.
+As regras abaixo descrevem a implementação anterior. A migração 163 desativa ofertas e concessões da Correção, libera o uso a contas autenticadas do Carômetro e restaura o cálculo independente da licença do Assistente.
 
 83 testes passaram, incluindo checkout e regressões. SQL validado também em Postgres local com papéis autenticados, RLS, datas e auditoria. Aplicação autorizada pelo usuário em 21/09/2026.
 

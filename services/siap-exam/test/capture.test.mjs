@@ -119,7 +119,7 @@ test('após primeira confirmação, próxima prova é enviada com um toque',asyn
 test('fluxo do celular: gabarito, aluno antes da foto, resultado e confirmação',async()=>{
  const a=await setup();try{
  const key={alphabet:'ABCD',answers:['A','B'],ranges:[{subject:'Ciências',from:1,to:2}]};
- a.remote.mobileWorkflow=true;a.remote.roster=[{id:'aluno1',name:'ALUNO FICTÍCIO'}];
+ a.remote.mobileWorkflow=true;a.remote.roster=[{id:'aluno1',name:'ALUNO FICTÍCIO'},{id:'aluno2',name:'OUTRO ALUNO'}];
  a.remote.items=[{id:'oficial',kind:'official',status:'ready',result:{...key,name:'',warning:''}}];
  const poll=async()=>{await a.timers.splice(a.timers.findIndex(fn=>fn.name==='poll'),1)[0]();await settle();};
  await poll();assert.equal(a.w.document.getElementById('key-review').hidden,false);
@@ -143,6 +143,8 @@ test('fluxo do celular: gabarito, aluno antes da foto, resultado e confirmação
  a.w.document.getElementById('camera-result').click();await settle();
  assert.equal(a.w.document.getElementById('camera-view').hidden,true);
  assert.equal(a.w.document.getElementById('camera').disabled,true);
+ assert.equal(a.w.document.getElementById('student-select').querySelector('option[value="aluno1"]'),null);
+ assert.equal(a.w.document.getElementById('student-select').querySelector('option[value="aluno2"]').textContent,'OUTRO ALUNO');
  }finally{a.dom.window.close();}
 });
 test('falha do gabarito aparece sobre a câmera e permite nova leitura',async()=>{
