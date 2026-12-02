@@ -1,6 +1,6 @@
-# Assistente SIAP — fonte atual 0.28.109
+# Assistente SIAP — fonte atual 0.28.110
 
-Esta pasta foi sincronizada em 02/12/2026 com os arquivos da extensão 0.28.109 instalada no Chrome. `manifest.json` é a referência de versão deste código. Antes de qualquer novo ajuste, confira também a versão instalada ou publicada; veja `AGENTS.md`. As seções numeradas abaixo registram etapas históricas, não a versão atual.
+Esta pasta contém os arquivos enviados à Chrome Web Store em 02/12/2026 como versão 0.28.110, com revisão pendente e publicação automática após aprovação. `manifest.json` é a referência de versão deste código. Antes de qualquer novo ajuste, confira também a versão instalada ou publicada; veja `AGENTS.md`. As seções numeradas abaixo registram etapas históricas, não a versão atual.
 
 ## Regra atual de acesso
 
