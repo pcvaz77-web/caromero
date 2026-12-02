@@ -119,6 +119,18 @@ html body { font-family:var(--ui-rounded-font);background:linear-gradient(145deg
 .btn:hover:not(:disabled) { transform:translateY(-1px); }
 .btn.primary,.primary.btn { background:var(--premium-gradient);box-shadow:0 8px 20px rgba(92,48,237,.2); }
 .btn.secondary { border-color:#dedbea;background:#fff;color:#37324f; }
+/* Instalação das extensões em Correção de provas, Meu CEPI e frequência. */
+body :is(#regularExamInstall,#cepiHubInstall,#cepiCorrectionInstall,.classroom-panel-install-link,.siap-absence-install-link,.sda-actions a) {
+  border-color:transparent!important;
+  background:linear-gradient(135deg,#087a53 0%,#0c9b68 55%,#25c79a 100%)!important;
+  color:#fff!important;
+  box-shadow:0 6px 16px rgba(8,122,83,.22)!important;
+  text-decoration:none;
+}
+body :is(#regularExamInstall,#cepiHubInstall,#cepiCorrectionInstall,.classroom-panel-install-link,.siap-absence-install-link,.sda-actions a):hover {
+  background:linear-gradient(135deg,#076747 0%,#07885b 55%,#19ac83 100%)!important;
+  box-shadow:0 8px 20px rgba(8,122,83,.3)!important;
+}
 .btn.danger-outline,.danger-outline { border-color:#f1b9bd;background:#fff;color:#cf2626; }
 .link { color:#6937e8; }
 
