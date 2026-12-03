@@ -1,0 +1,20 @@
+name: Assistente SIAP store identity
+
+on:
+  push:
+    branches: [comercial]
+  pull_request:
+    branches: [comercial]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-store-identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --test tests/siap-store-identity.test.cjs
