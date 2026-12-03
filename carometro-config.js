@@ -8,7 +8,7 @@
     supabaseProjectRef: 'ppkndfwmqdmomkjoemre',
     supabaseUrl: 'https://ppkndfwmqdmomkjoemre.supabase.co',
     supabasePublishableKey: 'sb_publishable_i9jmKG8G71dlwz_K-Eg3sA_StMOS1Jn',
-    siapAssistantStoreUrl: 'https://sistemacarometro.com.br/assistente-siap',
+    siapAssistantStoreUrl: 'https://chromewebstore.google.com/detail/assistente-siap-do-profes/fgpjjlikinpcjpmmjehbgbfonnbfibnc',
     attendanceCaptureStoreUrl: 'https://www.google.com/url?q=https%3A%2F%2Fchromewebstore.google.com%2Fdetail%2Fcar%25C3%25B4metro-frequ%25C3%25AAncia-%25E2%2580%2594-le%2Fknidplehphfpgaeeogjpfldhgbfkogbc',
     // A loja faz as atualizações comuns automaticamente. Altere o mínimo
     // somente quando uma versão antiga deixar de ser compatível ou segura.
