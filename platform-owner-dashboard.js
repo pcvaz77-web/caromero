@@ -138,7 +138,7 @@
             <section class="platform-page" data-platform-section="applications"><div class="platform-page-heading"><div><h3>Novos clientes</h3><p>Solicitações pendentes que exigem atenção.</p></div><button id="platformToggleApplicationHistory" class="btn secondary" type="button">Mostrar histórico</button></div><div id="platformApplicationsList" class="platform-applications-list"></div></section>
             <section class="platform-page" data-platform-section="subscriptions"><div class="platform-page-heading"><div><h3>Assinaturas</h3><p>Planos, status e condições comerciais reais por escola.</p></div></div><div id="platformSubscriptionsList" class="platform-subscription-grid"></div><div class="platform-page-heading platform-payment-heading"><div><h3>Pagamentos online</h3><p>Assinaturas recorrentes iniciadas pela oferta pública.</p></div></div><div id="platformPaymentSubscriptionsList" class="platform-subscription-grid"></div></section>
             <section class="platform-page" data-platform-section="siap">
-              <section class="platform-siap-hero"><div><span>Central de gestão</span><h3>Assistente SIAP</h3><p>Controle acessos, acompanhe clientes e mantenha a operação comercial da extensão em um só lugar.</p></div><a class="btn primary" href="assistente-siap.html" target="_blank" rel="noopener">Ver página pública <span aria-hidden="true">↗</span></a></section>
+              <section class="platform-siap-hero"><div><span>Central de gestão</span><h3>Assistente SIAP</h3><p>Controle acessos, acompanhe clientes e mantenha a operação comercial da extensão em um só lugar.</p></div><a class="btn primary" href="https://chromewebstore.google.com/detail/assistente-siap-do-profes/fgpjjlikinpcjpmmjehbgbfonnbfibnc" target="_blank" rel="noopener">Ver página pública <span aria-hidden="true">↗</span></a></section>
               <details class="platform-siap-announcement-disclosure"><summary><span class="platform-siap-disclosure-icon" aria-hidden="true">✦</span><span class="platform-siap-disclosure-copy"><strong>Comunicação do Assistente</strong><small>Campanhas, avisos e novidades para os professores</small></span><span class="platform-siap-disclosure-chevron" aria-hidden="true">⌄</span></summary>
                 <div class="platform-siap-communication-workspace" data-view="campaign">
                   <div class="platform-communication-intro"><div><small>CENTRAL DE COMUNICAÇÃO</small><h4>O que você quer mostrar no Assistente?</h4><p>A campanha ocupa o cabeçalho até você desligar. A novidade aparece abaixo e pode ser fechada por cada professor.</p></div></div>
@@ -552,7 +552,7 @@
     const dateInput = document.getElementById('platformSiapManualLicenseDate');
     const status = document.getElementById('platformSiapManualLicenseStatus');
     const extensionLink = document.getElementById('platformSiapExtensionLink');
-    const storeUrl = window.CAROMETRO_RUNTIME_CONFIG?.siapAssistantStoreUrl || 'https://sistemacarometro.com.br/assistente-siap';
+    const storeUrl = window.CAROMETRO_RUNTIME_CONFIG?.siapAssistantStoreUrl || 'https://chromewebstore.google.com/detail/assistente-siap-do-profes/fgpjjlikinpcjpmmjehbgbfonnbfibnc';
     extensionLink.value = storeUrl;
     document.getElementById('platformSiapExtensionOpen').href = storeUrl;
     grantType.onchange = () => {
