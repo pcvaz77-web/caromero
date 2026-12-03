@@ -9,7 +9,7 @@
     supabaseUrl: 'https://ppkndfwmqdmomkjoemre.supabase.co',
     supabasePublishableKey: 'sb_publishable_i9jmKG8G71dlwz_K-Eg3sA_StMOS1Jn',
     siapAssistantStoreUrl: 'https://sistemacarometro.com.br/assistente-siap',
-    attendanceCaptureStoreUrl: 'https://chromewebstore.google.com/detail/carometro-frequencia-leitura/knidplehphfpgaeeogjpfldhgbfkogbc',
+    attendanceCaptureStoreUrl: 'https://chromewebstore.google.com/detail/knidplehphfpgaeeogjpfldhgbfkogbc',
     // A loja faz as atualizações comuns automaticamente. Altere o mínimo
     // somente quando uma versão antiga deixar de ser compatível ou segura.
     siapAssistantMinimumVersion: '0.20.0',
