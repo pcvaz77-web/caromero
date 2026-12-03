@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const capturedTerms = snapshots => [...new Set(snapshots.map(item=>String(item.context?.term||'').trim()))].sort((a,b)=>a.localeCompare(b,'pt-BR',{numeric:true,sensitivity:'base'}));
   const escapeHtml = value => { const node=document.createElement('span'); node.textContent=String(value || ''); return node.innerHTML; };
-  const extensionStoreUrl = window.CAROMETRO_RUNTIME_CONFIG?.attendanceCaptureStoreUrl || 'https://chromewebstore.google.com/detail/knidplehphfpgaeeogjpfldhgbfkogbc';
+  const extensionStoreUrl = window.CAROMETRO_RUNTIME_CONFIG?.attendanceCaptureStoreUrl || 'https://www.google.com/url?q=https%3A%2F%2Fchromewebstore.google.com%2Fdetail%2Fcar%25C3%25B4metro-frequ%25C3%25AAncia-%25E2%2580%2594-le%2Fknidplehphfpgaeeogjpfldhgbfkogbc';
   const initials = value => String(value || '').trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase();
   const STATUS = {
     frequent:{ label:'Frequente', className:'attendance-frequent' },
