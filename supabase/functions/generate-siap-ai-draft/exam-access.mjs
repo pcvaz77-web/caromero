@@ -1,17 +1,22 @@
 // A separate entitlement: never changes the four existing assistant features.
 export async function examAccessForUser(admin, userId, now = Date.now()) {
-  // Carômetro membership includes the correction tool. Check the active school
-  // and subscription on every request so removing access stops new sessions.
+  // Acesso incluído no Carômetro só vale para escolas liberadas pelo dono.
+  // Verifica a assinatura e a configuração a cada pedido de correção.
   const {data:account,error:accountError}=await admin.from('platform_account_access').select('status').eq('user_id',userId).maybeSingle();
   if (!accountError && account?.status==='active') {
     const {data:members,error:memberError}=await admin.from('school_members').select('school_id').eq('user_id',userId).eq('status','active');
     if (!memberError && members?.length) {
       const ids=[...new Set(members.map(item=>item.school_id))];
-      const [{data:schools,error:schoolError},{data:subscriptions,error:subscriptionError}]=await Promise.all([
+      const [{data:schools,error:schoolError},{data:subscriptions,error:subscriptionError},{data:settings,error:settingsError}]=await Promise.all([
         admin.from('schools').select('id').in('id',ids).eq('status','active'),
-        admin.from('school_subscriptions').select('school_id,grant_expires_at').in('school_id',ids).eq('status','active')
+        admin.from('school_subscriptions').select('school_id,grant_expires_at').in('school_id',ids).eq('status','active'),
+        admin.from('school_regular_exam_settings').select('school_id').in('school_id',ids).eq('enabled',true)
       ]);
-      if (!schoolError && !subscriptionError && subscriptions?.some(item=>schools?.some(school=>school.id===item.school_id) && (!item.grant_expires_at || Date.parse(item.grant_expires_at)>now))) {
+      const eligible = subscriptions?.filter(item=>schools?.some(school=>school.id===item.school_id) && (!item.grant_expires_at || Date.parse(item.grant_expires_at)>now)) || [];
+      // A extensão atual não informa qual escola está aberta no SIAP. Em
+      // contas multiescola, bloquear se qualquer escola elegível estiver
+      // desligada evita usar a liberação de uma para consumir na outra.
+      if (!schoolError && !subscriptionError && !settingsError && eligible.length && eligible.every(item=>settings?.some(setting=>setting.school_id===item.school_id))) {
         return {active:true,expiresAt:null,status:'carometro'};
       }
     }
