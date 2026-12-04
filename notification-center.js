@@ -178,6 +178,10 @@ document.addEventListener('DOMContentLoaded', () => {
     renderList();
     await refreshUnreadCount();
   }
+  window.loadCarometroInitialNotifications = async () => {
+    stopped = false;
+    await loadNotifications();
+  };
 
   // Resolve o destino de uma notificação com uma consulta NOVA ao Supabase
   // no momento do clique — nunca a partir do array `students`/`classes` já
@@ -595,6 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   new MutationObserver(() => {
+    if (window.isCarometroBooting?.()) return;
     if (!document.getElementById('app').classList.contains('hidden')) startNotificationCenter();
     else stopNotificationCenter();
   }).observe(document.getElementById('app'), { attributes: true, attributeFilter: ['class'] });

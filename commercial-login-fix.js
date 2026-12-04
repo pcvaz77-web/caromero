@@ -33,25 +33,14 @@ function initializeCommercialLoginFix() {
     /* Cortina de bootstrap: cobre a interface comum (fica acima dela) mas
        fica abaixo do seletor de escola (#schoolContextModal, z-index:200),
        que precisa continuar visível e utilizável durante a resolução. */
-    #carometroBootShield {
-      position:fixed; inset:0; z-index:150;
-      background:var(--bg); color:var(--navy);
-      display:grid; grid-template-columns:250px minmax(0,1fr);
-      font-size:15px;
-    }
-    #carometroBootShield .boot-side { background:var(--navy); color:#fff; padding:25px 20px; font-weight:800; }
-    #carometroBootShield .boot-main { padding:38px 48px; max-width:1450px; width:100%; }
-    #carometroBootShield .boot-heading { font-size:28px; font-weight:850; margin:0 0 24px; }
-    #carometroBootShield .boot-panel { border:1px solid var(--line); border-radius:14px; background:#fff; padding:25px; margin-bottom:20px; }
+    #carometroBootShield { position:fixed; inset:0; z-index:150; background:var(--bg); color:var(--navy); display:grid; place-items:center; padding:24px; text-align:center; }
+    #carometroBootShield .boot-main { width:min(100%,440px); }
+    #carometroBootShield .boot-heading { font-size:20px; font-weight:850; margin:0 0 30px; }
+    #carometroBootShield .boot-spinner { width:32px; height:32px; margin:0 auto 20px; border:3px solid #d6e1f0; border-top-color:#315da8; border-radius:50%; animation:carometroBootSpin .8s linear infinite; }
     #carometroBootShield .boot-status { font-weight:750; margin:0 0 8px; }
-    #carometroBootShield .boot-muted { color:var(--muted); font-size:13px; margin:0; }
-    #carometroBootShield .boot-placeholder { height:18px; border-radius:8px; background:#e8edf5; margin:18px 0; max-width:420px; }
-    #carometroBootShield .boot-placeholder.short { max-width:230px; }
-    @media(max-width:800px) {
-      #carometroBootShield { display:block; }
-      #carometroBootShield .boot-side { padding:17px; }
-      #carometroBootShield .boot-main { padding:25px 17px; }
-    }
+    #carometroBootShield .boot-muted { color:var(--muted); font-size:13px; line-height:1.5; margin:0; }
+    #carometroBootShield .boot-retry { margin-top:20px; }
+    @keyframes carometroBootSpin { to { transform:rotate(360deg); } }
   `;
   document.head.appendChild(navigationStyle);
 
@@ -59,14 +48,21 @@ function initializeCommercialLoginFix() {
   bootShield.id = 'carometroBootShield';
   bootShield.className = 'hidden';
   bootShield.innerHTML = `
-    <aside class="boot-side">✦ CARÔMETRO</aside>
     <main class="boot-main" aria-live="polite">
-      <h1 class="boot-heading">CARÔMETRO</h1>
-      <section class="boot-panel"><p class="boot-status">Confirmando seu acesso…</p><p class="boot-muted">Alunos, turmas e fotos aparecerão em seguida.</p></section>
-      <section class="boot-panel" aria-hidden="true"><div class="boot-placeholder short"></div><div class="boot-placeholder"></div><div class="boot-placeholder"></div></section>
+      <h1 class="boot-heading">✦ CARÔMETRO</h1>
+      <div class="boot-spinner" aria-hidden="true"></div>
+      <p class="boot-status">Carregando seu acesso...</p>
+      <p class="boot-muted">Preparando alunos, turmas e informações iniciais.</p>
+      <button type="button" class="btn secondary boot-retry hidden">Tentar novamente</button>
     </main>`;
   document.body.appendChild(bootShield);
-  const showBootShield = () => bootShield.classList.remove('hidden');
+  const bootStatus = bootShield.querySelector('.boot-status');
+  const bootRetry = bootShield.querySelector('.boot-retry');
+  const showBootShield = () => {
+    bootStatus.textContent = 'Carregando seu acesso...';
+    bootRetry.classList.add('hidden');
+    bootShield.classList.remove('hidden');
+  };
   const hideBootShield = () => bootShield.classList.add('hidden');
   window.showCarometroLoadingShell = showBootShield;
   window.hideCarometroLoadingShell = hideBootShield;
@@ -237,6 +233,7 @@ function initializeCommercialLoginFix() {
 
   let bootPromise = null;
   let booting = false;
+  window.isCarometroBooting = () => booting;
   const deferredBootEvents = new Map();
   window.deferCarometroBootEvent = (type, detail) => {
     if (!booting) return false;
@@ -291,13 +288,34 @@ function initializeCommercialLoginFix() {
       // permissão diretamente antes de revelar qualquer dado da escola.
       await window.refreshCarometroSchoolPermission?.();
       if (!user || endingSession) { abortBootEvents(); returnToLogin(); return; }
-      // #app é liberado internamente aqui para que os MutationObservers
-      // existentes (mobile-layout.js, permissions-and-details.js,
-      // student-edit-improvements.js, notification-center.js,
-      // pwa-notifications.js, class-counselors.js, class-periods.js)
-      // disparem normalmente — eles não são alterados. A cortina, ainda
-      // visível, é o que impede o usuário de ver esse instante.
+      // A lista, os contadores e os nomes precisam estar prontos antes da
+      // primeira tela visível. A paginação completa continua sendo usada.
+      if (window.getActiveSchoolId?.()) {
+        let loaded = false;
+        try { loaded = await window.load?.(); }
+        catch (error) { console.error('Falha ao carregar dados iniciais:', error); }
+        if (!loaded) {
+          abortBootEvents();
+          bootStatus.textContent = 'Não foi possível carregar alunos e turmas.';
+          bootRetry.classList.remove('hidden');
+          bootRetry.onclick = () => window.showApp();
+          return;
+        }
+        if (!user || endingSession) { abortBootEvents(); returnToLogin(); return; }
+      }
+      // O painel é montado por baixo da cortina só depois de ter a lista e
+      // contadores reais. Os observers de recursos extras começam aqui.
       app?.classList.remove('hidden');
+      if (window.getActiveSchoolId?.()) {
+        // Lembretes e o sino são parte da primeira tela. Resumos detalhados,
+        // fotos e demais módulos continuam pelos eventos após a abertura.
+        await Promise.allSettled([
+          window.loadCarometroInitialPersonalReminders?.(),
+          window.loadCarometroInitialSchoolNotices?.(),
+          window.loadCarometroInitialNotifications?.()
+        ]);
+        if (!user || endingSession) { abortBootEvents(); returnToLogin(); return; }
+      }
       // Janela de estabilização apenas com atraso tecnicamente justificado:
       // 140ms é o setTimeout já existente em mobile-layout.js
       // (restoreCurrentScreen), o único observer com atraso conhecido
@@ -316,12 +334,7 @@ function initializeCommercialLoginFix() {
       }
       hideBootShield();
       void profile().catch(error => console.error('Falha ao atualizar perfil:', error));
-      // A página já está visível e autorizada. Alunos e recursos complementares
-      // chegam depois, preservando a carga completa e a paginação existentes.
-      void Promise.resolve().then(() => window.load?.()).catch(error => {
-        console.error('Falha ao carregar dados iniciais:', error);
-        window.showCarometroInitialLoadError?.();
-      }).finally(releaseBootEvents);
+      releaseBootEvents();
     } catch (error) {
       abortBootEvents();
       app?.classList.add('hidden');

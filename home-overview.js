@@ -132,6 +132,13 @@ document.addEventListener('DOMContentLoaded', () => {
     by('homeReminderList').innerHTML = error ? '<p>Não foi possível carregar os lembretes.</p>' : '';
     if (!error) renderReminders();
   }
+  window.loadCarometroInitialPersonalReminders = async () => {
+    const scope = { school:schoolId(), user:user?.id, request };
+    if (!scope.school || !scope.user) return;
+    by('homeSchoolSummary').textContent = `${students.length} alunos · ${classes.length} turmas cadastradas`;
+    markReady('homeSchoolSummary', true);
+    await loadReminders(scope);
+  };
   async function loadOccurrences(scope, start, end) {
     const counts = new Map();
     const classCounts = new Map();
@@ -328,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('carometro:data-loaded', refresh);
   document.addEventListener('carometro:school-context-ready', refresh);
   new MutationObserver(() => {
-    if (!by('app').classList.contains('hidden')) refresh();
+    if (!by('app').classList.contains('hidden') && !window.isCarometroBooting?.()) refresh();
   }).observe(by('app'), { attributes:true, attributeFilter:['class'] });
   document.addEventListener('carometro:occurrences-changed', refresh);
   document.addEventListener('carometro:siap-absences-imported', refresh);
