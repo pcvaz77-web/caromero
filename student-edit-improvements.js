@@ -661,12 +661,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const requestId = ++latestLoadRequest;
     const userId = user?.id;
     const schoolId = window.getActiveSchoolId?.() || null;
-    if (!schoolId || !userId) { schoolHistory = { userId:null, schoolId:null, students:[], classes:[] }; classes = []; students = []; initialDataLoadPending = false; document.getElementById('app').classList.remove('initial-data-loading'); render(); if (!window.deferCarometroBootEvent?.('carometro:data-loaded')) document.dispatchEvent(new CustomEvent('carometro:data-loaded')); return; }
+    if (!schoolId || !userId) { schoolHistory = { userId:null, schoolId:null, students:[], classes:[] }; classes = []; students = []; initialDataLoadPending = false; document.getElementById('app').classList.remove('initial-data-loading'); render(); if (!window.deferCarometroBootEvent?.('carometro:data-loaded')) document.dispatchEvent(new CustomEvent('carometro:data-loaded')); return false; }
     // A lista precisa conhecer as opções fixadas antes de desenhar os cards.
     // Professores normalmente não abrem o gerenciador de observações, então
     // não podem depender dessa tela para carregar pinnedObservationLabels.
     await loadObservationOptions();
-    if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return;
+    if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return false;
     showInitialLoadingStatus();
     let classesQuery = db.from('classes').select('*').order('name');
     classesQuery = classesQuery.eq('school_id', schoolId);
@@ -676,8 +676,8 @@ document.addEventListener('DOMContentLoaded', () => {
     ]);
     // Cadastros em lote disparam muitas atualizações ao mesmo tempo. Nunca
     // deixe uma resposta antiga substituir a lista mais recente na tela.
-    if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return;
-    if (studentsResult.error || classesResult.error) { toast('Não foi possível atualizar os alunos e turmas. Tente novamente.'); showInitialLoadError(); return; }
+    if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return false;
+    if (studentsResult.error || classesResult.error) { toast('Não foi possível atualizar os alunos e turmas. Tente novamente.'); showInitialLoadError(); return false; }
     const allClasses = classesResult.data || [];
     classes = allClasses.filter(item => !item.archived_at);
     const classNames = new Map(allClasses.map(item => [item.id, item.name]));
@@ -717,6 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // evento, sem substituir window.load nem iniciar uma carga concorrente.
     if (!window.deferCarometroBootEvent?.('carometro:data-loaded', { requestId }))
       document.dispatchEvent(new CustomEvent('carometro:data-loaded', { detail:{ requestId } }));
+    return true;
   };
 
   const controls = document.createElement('div');

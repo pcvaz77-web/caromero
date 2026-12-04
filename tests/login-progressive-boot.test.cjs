@@ -34,13 +34,19 @@ const context = {
       await new Promise(resolve => { finishLoad = resolve; });
       assert.equal(context.window.deferCarometroBootEvent('carometro:data-loaded', { requestId:1 }), true);
       events.push('load-done');
-    }
+      return true;
+    },
+    loadCarometroInitialPersonalReminders:async () => events.push('reminders'),
+    loadCarometroInitialSchoolNotices:async () => events.push('notices'),
+    loadCarometroInitialNotifications:async () => events.push('notifications-ready')
   },
   document:{ hidden:true, getElementById:node, dispatchEvent:event => events.push(event.type) },
   CustomEvent:class { constructor(type) { this.type = type; } },
   setTimeout:(callback, ms) => { if (ms === 0) timers.push(callback); else callback(); },
   showBootShield:() => events.push('shield-show'),
   hideBootShield:() => events.push('shield-hide'),
+  bootStatus:{ textContent:'' },
+  bootRetry:{ classList:{ remove:() => {} }, onclick:null },
   ensureSchoolSwitcherVisibility:async () => {},
   schoolMembership:() => events.push('membership'),
   profile:async () => events.push('profile'),
@@ -61,19 +67,25 @@ vm.runInContext(source.slice(start, end), context);
 (async () => {
   const first = context.window.showApp();
   assert.equal(context.window.showApp(), first);
-  await first;
+  await new Promise(setImmediate);
   assert.equal(authenticatedCalls, 1);
-  assert.equal(node('app').classList.contains('hidden'), false);
-  assert.ok(events.indexOf('permission') < events.indexOf('shield-hide'));
+  assert.equal(node('app').classList.contains('hidden'), true);
   assert.ok(events.includes('load-start'));
+  assert.ok(!events.includes('shield-hide'));
   assert.ok(!events.includes('carometro:data-loaded'));
   assert.ok(!events.includes('carometro:school-context-ready'));
   finishLoad();
+  await first;
   await new Promise(setImmediate);
   timers.splice(0).forEach(callback => callback());
-  assert.ok(events.indexOf('shield-hide') < events.indexOf('load-done'));
+  assert.equal(node('app').classList.contains('hidden'), false);
+  assert.ok(events.indexOf('permission') < events.indexOf('load-start'));
+  assert.ok(events.indexOf('load-done') < events.indexOf('shield-hide'));
+  assert.ok(events.indexOf('reminders') < events.indexOf('shield-hide'));
+  assert.ok(events.indexOf('notices') < events.indexOf('shield-hide'));
+  assert.ok(events.indexOf('notifications-ready') < events.indexOf('shield-hide'));
   assert.ok(events.indexOf('load-done') < events.indexOf('carometro:school-context-ready'));
   assert.ok(events.indexOf('carometro:school-context-ready') < events.indexOf('carometro:data-loaded'));
   assert.ok(events.indexOf('carometro:data-loaded') < events.indexOf('notification'));
-  console.log('PASS: página abre após permissão; dados e recursos complementares carregam depois, sem boot duplicado');
+  console.log('PASS: cortina aguarda alunos, turmas, lembretes e notificações; recursos complementares chegam depois');
 })().catch(error => { console.error(error); process.exitCode = 1; });
