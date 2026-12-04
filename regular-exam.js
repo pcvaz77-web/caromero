@@ -51,7 +51,30 @@ document.addEventListener('DOMContentLoaded', () => {
   const close = () => { modal.classList.add('hidden'); button.focus(); };
   modal.querySelectorAll('[data-regular-exam-close]').forEach(item => { item.onclick = close; });
   modal.onclick = event => { if (event.target === modal) close(); };
-  button.onclick = () => { if (window.getActiveSchoolRole?.() === 'secretary') return; modal.classList.remove('hidden'); connect.focus(); connect.click(); };
+  let allowedSchoolId = null;
+  let accessRequest = 0;
+  const refreshAccess = async () => {
+    const schoolId = window.getActiveSchoolId?.();
+    const request = ++accessRequest;
+    if (allowedSchoolId !== schoolId) button.classList.add('hidden');
+    if (!schoolId || app.classList.contains('hidden') || window.getActiveSchoolRole?.() === 'secretary') {
+      allowedSchoolId = null;
+      modal.classList.add('hidden');
+      return false;
+    }
+    const { data, error } = await db.rpc('get_regular_exam_school_access', { p_school_id:schoolId });
+    if (request !== accessRequest || schoolId !== window.getActiveSchoolId?.()) return false;
+    allowedSchoolId = !error && data === true ? schoolId : null;
+    button.classList.toggle('hidden', !allowedSchoolId);
+    if (!allowedSchoolId) modal.classList.add('hidden');
+    return Boolean(allowedSchoolId);
+  };
+  button.onclick = async () => {
+    if (!await refreshAccess()) return;
+    modal.classList.remove('hidden');
+    connect.focus();
+    connect.click();
+  };
   connect.onclick = async () => {
     connect.disabled = true;
     status.dataset.state = '';
@@ -71,14 +94,63 @@ document.addEventListener('DOMContentLoaded', () => {
       connect.disabled = false;
     }
   };
-  const sync = () => {
-    const visible = !app.classList.contains('hidden') && Boolean(window.getActiveSchoolId?.()) && window.getActiveSchoolRole?.() !== 'secretary';
-    button.classList.toggle('hidden', !visible);
-    if (!visible) modal.classList.add('hidden');
-  };
-  new MutationObserver(sync).observe(app, { attributes:true, attributeFilter:['class'] });
-  document.addEventListener('carometro:school-context-ready', sync);
-  document.addEventListener('carometro:permission-refresh', sync);
+  new MutationObserver(() => { void refreshAccess(); }).observe(app, { attributes:true, attributeFilter:['class'] });
+  document.addEventListener('carometro:school-context-ready', refreshAccess);
+  document.addEventListener('carometro:permission-refresh', refreshAccess);
+  document.addEventListener('carometro:regular-exam-settings-changed', refreshAccess);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void refreshAccess(); });
+  setInterval(() => { if (!document.hidden && !app.classList.contains('hidden')) void refreshAccess(); }, 15000);
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.classList.contains('hidden')) close(); });
-  sync();
+
+  const escapeHtml = value => { const element = document.createElement('span'); element.textContent = String(value ?? ''); return element.innerHTML; };
+  const installOwnerPage = platformModal => {
+    if (platformModal.querySelector('[data-platform-page="regular-exam"]')) return;
+    const navigation = platformModal.querySelector('.platform-nav');
+    const reference = navigation?.querySelector('[data-platform-page="cepi"]') || navigation?.querySelector('[data-platform-page="plans"]');
+    if (!navigation || !reference) return;
+    const ownerButton = document.createElement('button');
+    ownerButton.type = 'button';
+    ownerButton.dataset.platformPage = 'regular-exam';
+    ownerButton.innerHTML = '<span class="platform-nav-icon">▣</span>Correção de provas';
+    navigation.insertBefore(ownerButton, reference);
+    const page = document.createElement('section');
+    page.className = 'platform-page';
+    page.dataset.platformSection = 'regular-exam';
+    page.innerHTML = '<div class="platform-page-heading"><div><h3>Correção de provas</h3><p>Escolha quais escolas podem usar a correção incluída no Carômetro.</p></div></div><section class="platform-panel"><div class="platform-panel-head"><div><h4>Acesso por escola</h4><p>Desligar oculta o botão para a escola e interrompe novas correções incluídas no Carômetro. Se a mesma conta pertencer a várias escolas, todas precisam estar liberadas. Licenças individuais compradas ou concedidas são independentes.</p></div></div><div id="platformRegularExamSchools" class="platform-panel-body"></div></section>';
+    platformModal.querySelector('.platform-content')?.appendChild(page);
+    ownerButton.onclick = async () => {
+      platformModal.querySelectorAll('[data-platform-section]').forEach(section => section.classList.toggle('active', section === page));
+      platformModal.querySelectorAll('[data-platform-page]').forEach(item => item.classList.toggle('active', item === ownerButton));
+      document.getElementById('platformPageTitle').textContent = 'Correção de provas';
+      document.getElementById('platformPageSubtitle').textContent = 'Liberação da correção por escola.';
+      platformModal.querySelector('.platform-workspace')?.classList.remove('menu-open');
+      await loadOwnerSettings();
+    };
+  };
+  async function loadOwnerSettings() {
+    const target = document.getElementById('platformRegularExamSchools');
+    if (!target) return;
+    target.innerHTML = '<div class="meta">Carregando escolas...</div>';
+    const { data, error } = await db.rpc('platform_list_regular_exam_settings');
+    if (error) { target.innerHTML = '<div class="error">Não foi possível carregar as configurações da correção de provas.</div>'; return; }
+    const schools = (data || []).filter(item => item.school_status !== 'archived');
+    target.innerHTML = schools.length ? `<div class="cepi-owner-list">${schools.map(item => `<label class="cepi-owner-row"><span><b>${escapeHtml(item.school_name)}</b><small>${item.exam_enabled ? 'Correção liberada' : 'Correção não liberada'}</small></span><span class="platform-switch"><input type="checkbox" data-regular-exam-school="${escapeHtml(item.school_id)}" ${item.exam_enabled ? 'checked' : ''}><span></span></span></label>`).join('')}</div>` : '<div class="empty">Nenhuma escola ativa cadastrada.</div>';
+    target.querySelectorAll('[data-regular-exam-school]').forEach(input => input.onchange = async () => {
+      input.disabled = true;
+      const { error:saveError } = await db.rpc('platform_set_regular_exam_enabled', { p_school_id:input.dataset.regularExamSchool, p_enabled:input.checked });
+      input.disabled = false;
+      if (saveError) { input.checked = !input.checked; toast(saveError.message); return; }
+      input.closest('.cepi-owner-row').querySelector('small').textContent = input.checked ? 'Correção liberada' : 'Correção não liberada';
+      toast(input.checked ? 'Correção de provas liberada para a escola.' : 'Correção de provas desativada para a escola.');
+      document.dispatchEvent(new CustomEvent('carometro:regular-exam-settings-changed'));
+    });
+  }
+  const ownerObserver = new MutationObserver(() => {
+    const platformModal = document.getElementById('platformDashboardModal');
+    if (platformModal) installOwnerPage(platformModal);
+  });
+  ownerObserver.observe(document.body, { childList:true, subtree:false });
+  const existingPlatformModal = document.getElementById('platformDashboardModal');
+  if (existingPlatformModal) installOwnerPage(existingPlatformModal);
+  void refreshAccess();
 });
