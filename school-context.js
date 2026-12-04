@@ -111,13 +111,14 @@ function initializeSchoolContext() {
   window.resolveActiveSchoolContext = async () => {
     activeSchoolId = null; activeSchoolRole = null;
     const { data: { user } } = await db.auth.getUser(); if (!user) return;
-    const { data, error } = await db.from('school_members').select('school_id,role,schools(name)').eq('user_id', user.id).eq('status', 'active');
+    const { data, error } = await db.from('school_members').select('id,school_id,role,schools(name)').eq('user_id', user.id).eq('status', 'active');
     if (error) { toast('Não foi possível confirmar a escola ativa.'); throw error; }
-    memberships = (data || []).map(row => ({ school_id:row.school_id, role:row.role, name:row.schools?.name || '' }));
+    memberships = (data || []).map(row => ({ id:row.id, school_id:row.school_id, role:row.role, name:row.schools?.name || '' }));
     if (!memberships.length) {
       switchNav.classList.add('hidden');
       await showNoSchoolState();
-      document.dispatchEvent(new CustomEvent('carometro:school-context-ready'));
+      if (!window.deferCarometroBootEvent?.('carometro:school-context-ready'))
+        document.dispatchEvent(new CustomEvent('carometro:school-context-ready'));
       return;
     }
     if (memberships.length === 1) setActive(memberships[0]);
@@ -127,9 +128,15 @@ function initializeSchoolContext() {
       if (valid) setActive(valid);
       else { switchNav.classList.remove('hidden'); modal.classList.remove('hidden'); await new Promise(resolve => renderOptions(item => { setActive(item); resolve(); })); }
     }
-    document.dispatchEvent(new CustomEvent('carometro:school-context-ready'));
+    if (!window.deferCarometroBootEvent?.('carometro:school-context-ready'))
+      document.dispatchEvent(new CustomEvent('carometro:school-context-ready'));
   };
   window.openSchoolSwitcher = () => { if (memberships.length <= 1) return; modal.classList.remove('hidden'); renderOptions(item => { persist(item.school_id); location.reload(); }); };
+  // Compartilha somente o resultado da consulta recém-feita por este módulo.
+  // A permissão efetiva continua sendo conferida separadamente no servidor.
+  window.getResolvedSchoolContextMemberships = () => memberships.map(item => ({
+    id:item.id, school_id:item.school_id, role:item.role, schools:{ name:item.name }
+  }));
   window.activateSchoolContext = schoolId => {
     const target = memberships.find(item => item.school_id === schoolId);
     if (!target) return false;
