@@ -355,7 +355,8 @@ document.addEventListener('DOMContentLoaded', () => {
     await loadObservationOptions({ force:true });
   });
   document.addEventListener('carometro:school-context-ready', () => {
-    resetObservationOptions(window.getActiveSchoolId?.() || null);
+    const schoolId = window.getActiveSchoolId?.() || null;
+    if (schoolId !== observationOptionsSchoolId) resetObservationOptions(schoolId);
     loadObservationOptions();
   });
   const observationColorClass = text => ({
@@ -598,6 +599,44 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   let latestLoadRequest = 0;
   let schoolHistory = { userId:null, schoolId:null, students:[], classes:[] };
+  let initialDataLoadPending = false;
+  const initialDataStatus = document.createElement('div');
+  initialDataStatus.id = 'initialDataStatus';
+  initialDataStatus.className = 'empty';
+  initialDataStatus.setAttribute('role', 'status');
+  document.getElementById('list').after(initialDataStatus);
+  const initialDataStyle = document.createElement('style');
+  initialDataStyle.textContent = `
+    #app:not(.initial-data-loading) #initialDataStatus { display:none; }
+    #app.initial-data-loading #list { display:none !important; }
+    #app.initial-data-loading #total, #app.initial-data-loading #classesCount { font-size:0; }
+    #app.initial-data-loading #total::after, #app.initial-data-loading #classesCount::after { content:'…'; font-size:28px; }
+  `;
+  document.head.appendChild(initialDataStyle);
+  const showInitialLoadingStatus = () => {
+    if (!initialDataLoadPending) return;
+    document.getElementById('app').classList.add('initial-data-loading');
+    initialDataStatus.setAttribute('role', 'status');
+    initialDataStatus.textContent = 'Carregando alunos e turmas…';
+  };
+  window.prepareCarometroInitialDataLoad = () => {
+    ++latestLoadRequest;
+    schoolHistory = { userId:null, schoolId:null, students:[], classes:[] };
+    window.uniformStateByStudent = new Map();
+    classes = [];
+    students = [];
+    detailStudentId = null;
+    initialDataLoadPending = true;
+    render();
+    showInitialLoadingStatus();
+  };
+  const showInitialLoadError = () => {
+    if (!initialDataLoadPending) return;
+    initialDataStatus.setAttribute('role', 'alert');
+    initialDataStatus.innerHTML = 'Não foi possível carregar alunos e turmas. <button type="button" class="btn secondary">Tentar novamente</button>';
+    initialDataStatus.querySelector('button').onclick = () => { showInitialLoadingStatus(); window.load(); };
+  };
+  window.showCarometroInitialLoadError = showInitialLoadError;
   window.getSchoolHistoryData = () => schoolHistory.userId === user?.id && schoolHistory.schoolId === window.getActiveSchoolId?.()
     ? schoolHistory : { students:[], classes:[] };
   const fetchEveryStudent = async (fields, schoolId) => {
@@ -622,12 +661,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const requestId = ++latestLoadRequest;
     const userId = user?.id;
     const schoolId = window.getActiveSchoolId?.() || null;
-    if (!schoolId || !userId) { schoolHistory = { userId:null, schoolId:null, students:[], classes:[] }; classes = []; students = []; render(); document.dispatchEvent(new CustomEvent('carometro:data-loaded')); return; }
+    if (!schoolId || !userId) { schoolHistory = { userId:null, schoolId:null, students:[], classes:[] }; classes = []; students = []; initialDataLoadPending = false; document.getElementById('app').classList.remove('initial-data-loading'); render(); if (!window.deferCarometroBootEvent?.('carometro:data-loaded')) document.dispatchEvent(new CustomEvent('carometro:data-loaded')); return; }
     // A lista precisa conhecer as opções fixadas antes de desenhar os cards.
     // Professores normalmente não abrem o gerenciador de observações, então
     // não podem depender dessa tela para carregar pinnedObservationLabels.
     await loadObservationOptions();
     if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return;
+    showInitialLoadingStatus();
     let classesQuery = db.from('classes').select('*').order('name');
     classesQuery = classesQuery.eq('school_id', schoolId);
     const [studentsResult, classesResult] = await Promise.all([
@@ -637,7 +677,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Cadastros em lote disparam muitas atualizações ao mesmo tempo. Nunca
     // deixe uma resposta antiga substituir a lista mais recente na tela.
     if (requestId !== latestLoadRequest || userId !== user?.id || schoolId !== window.getActiveSchoolId?.()) return;
-    if (studentsResult.error || classesResult.error) { toast('Não foi possível atualizar os alunos e turmas. Tente novamente.'); return; }
+    if (studentsResult.error || classesResult.error) { toast('Não foi possível atualizar os alunos e turmas. Tente novamente.'); showInitialLoadError(); return; }
     const allClasses = classesResult.data || [];
     classes = allClasses.filter(item => !item.archived_at);
     const classNames = new Map(allClasses.map(item => [item.id, item.name]));
@@ -668,12 +708,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
     schoolHistory = { userId, schoolId, students:allStudents, classes:allClasses };
     students = allStudents.filter(item => item.enrollmentStatus === 'active');
+    initialDataLoadPending = false;
+    document.getElementById('app').classList.remove('initial-data-loading');
     if (selectedClassId && !classes.some(item => item.id === selectedClassId)) selectedClassId = null;
     if (detailStudentId && !students.some(item => item.id === detailStudentId)) detailStudentId = null;
     render();
     // Ponto único de sincronização: recursos adicionais devem ouvir este
     // evento, sem substituir window.load nem iniciar uma carga concorrente.
-    document.dispatchEvent(new CustomEvent('carometro:data-loaded', { detail:{ requestId } }));
+    if (!window.deferCarometroBootEvent?.('carometro:data-loaded', { requestId }))
+      document.dispatchEvent(new CustomEvent('carometro:data-loaded', { detail:{ requestId } }));
   };
 
   const controls = document.createElement('div');

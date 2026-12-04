@@ -36,8 +36,21 @@ function initializeCommercialLoginFix() {
     #carometroBootShield {
       position:fixed; inset:0; z-index:150;
       background:var(--bg); color:var(--navy);
-      display:flex; align-items:center; justify-content:center;
-      font-weight:700; font-size:15px; text-align:center; padding:24px;
+      display:grid; grid-template-columns:250px minmax(0,1fr);
+      font-size:15px;
+    }
+    #carometroBootShield .boot-side { background:var(--navy); color:#fff; padding:25px 20px; font-weight:800; }
+    #carometroBootShield .boot-main { padding:38px 48px; max-width:1450px; width:100%; }
+    #carometroBootShield .boot-heading { font-size:28px; font-weight:850; margin:0 0 24px; }
+    #carometroBootShield .boot-panel { border:1px solid var(--line); border-radius:14px; background:#fff; padding:25px; margin-bottom:20px; }
+    #carometroBootShield .boot-status { font-weight:750; margin:0 0 8px; }
+    #carometroBootShield .boot-muted { color:var(--muted); font-size:13px; margin:0; }
+    #carometroBootShield .boot-placeholder { height:18px; border-radius:8px; background:#e8edf5; margin:18px 0; max-width:420px; }
+    #carometroBootShield .boot-placeholder.short { max-width:230px; }
+    @media(max-width:800px) {
+      #carometroBootShield { display:block; }
+      #carometroBootShield .boot-side { padding:17px; }
+      #carometroBootShield .boot-main { padding:25px 17px; }
     }
   `;
   document.head.appendChild(navigationStyle);
@@ -45,10 +58,18 @@ function initializeCommercialLoginFix() {
   const bootShield = document.createElement('div');
   bootShield.id = 'carometroBootShield';
   bootShield.className = 'hidden';
-  bootShield.textContent = 'Carregando seu acesso…';
+  bootShield.innerHTML = `
+    <aside class="boot-side">✦ CARÔMETRO</aside>
+    <main class="boot-main" aria-live="polite">
+      <h1 class="boot-heading">CARÔMETRO</h1>
+      <section class="boot-panel"><p class="boot-status">Confirmando seu acesso…</p><p class="boot-muted">Alunos, turmas e fotos aparecerão em seguida.</p></section>
+      <section class="boot-panel" aria-hidden="true"><div class="boot-placeholder short"></div><div class="boot-placeholder"></div><div class="boot-placeholder"></div></section>
+    </main>`;
   document.body.appendChild(bootShield);
   const showBootShield = () => bootShield.classList.remove('hidden');
   const hideBootShield = () => bootShield.classList.add('hidden');
+  window.showCarometroLoadingShell = showBootShield;
+  window.hideCarometroLoadingShell = hideBootShield;
 
   let commercialMemberships = [];
   let commercialActiveMembership = null;
@@ -158,14 +179,19 @@ function initializeCommercialLoginFix() {
   });
 
   async function ensureSchoolSwitcherVisibility() {
-    const { data: { user } } = await db.auth.getUser();
     if (!user) { clearCommercialLoginState(); return; }
-    const { data, error } = await db.from('school_members')
-      .select('school_id,role,schools(name)')
-      .eq('user_id', user.id)
-      .eq('status', 'active');
-    if (error) throw error;
-    commercialMemberships = data || [];
+    // school-context.js já consultou os vínculos desta sessão. Reutiliza o
+    // resultado para montar o seletor, sem refazer a mesma consulta de rede.
+    const resolved = window.getResolvedSchoolContextMemberships?.();
+    if (resolved) commercialMemberships = resolved;
+    else {
+      const { data, error } = await db.from('school_members')
+        .select('school_id,role,schools(name)')
+        .eq('user_id', user.id)
+        .eq('status', 'active');
+      if (error) throw error;
+      commercialMemberships = data || [];
+    }
     let storedSchoolId = null;
     try { storedSchoolId = sessionStorage.getItem('carometro:activeSchoolId'); } catch {}
     const storedMembership = commercialMemberships.find(item => item.school_id === storedSchoolId);
@@ -209,58 +235,62 @@ function initializeCommercialLoginFix() {
     };
   }
 
-  window.showApp = async (...args) => {
+  let bootPromise = null;
+  let booting = false;
+  const deferredBootEvents = new Map();
+  window.deferCarometroBootEvent = (type, detail) => {
+    if (!booting) return false;
+    deferredBootEvents.set(type, detail);
+    return true;
+  };
+  const releaseBootEvents = () => {
+    booting = false;
+    const events = [...deferredBootEvents];
+    const eventUserId = user?.id;
+    const eventSchoolId = window.getActiveSchoolId?.() || null;
+    deferredBootEvents.clear();
+    // Recursos complementares começam depois da primeira pintura do app.
+    setTimeout(() => {
+      if (!eventUserId || user?.id !== eventUserId || (window.getActiveSchoolId?.() || null) !== eventSchoolId) return;
+      events.forEach(([type, detail]) => document.dispatchEvent(new CustomEvent(type, { detail })));
+      void consumePendingNotification().catch(error => console.error('Falha ao abrir notificação:', error));
+    }, 0);
+  };
+  const abortBootEvents = () => {
+    booting = false;
+    deferredBootEvents.clear();
+  };
+
+  async function bootApp(...args) {
     const login = document.getElementById('login');
     const app = document.getElementById('app');
     // Cortina primeiro, sincronamente, antes de qualquer reorganização da
     // interface anterior — nada do que acontece a seguir fica visível ao
     // usuário até hideBootShield() no fim deste bloco.
     showBootShield();
+    booting = true;
+    deferredBootEvents.clear();
     login?.classList.add('hidden');
 
     try {
       if (!window.isCarometroPasswordRecovery?.() && !await window.verifyCarometroSession()) {
+        abortBootEvents();
         app?.classList.add('hidden');
         login?.classList.remove('hidden');
         hideBootShield();
         return;
       }
-      // Não depende do término da escolha inicial: ela pode estar aguardando
-      // interação do usuário quando ainda não existe escola salva na sessão.
-      // O seletor (#schoolContextModal, z-index:200) fica acima da cortina
-      // (z-index:150) e continua utilizável enquanto ela está visível.
-      await ensureSchoolSwitcherVisibility();
-      // Só há motivo para repetir a resolução comercial depois de
-      // authenticatedShowApp() quando havia mais de uma escola sem
-      // preferência salva: nesse caso o seletor legado (school-context.js,
-      // acionado dentro de authenticatedShowApp) pode ter resolvido a
-      // escolha durante a própria chamada, e commercialActiveMembership
-      // (só atualizado aqui) ainda não reflete isso. Fora desse caso raro,
-      // a 1ª resolução já é definitiva e repeti-la só refaria uma consulta
-      // de rede sem necessidade nenhuma.
-      const pendingSchoolChoice = commercialMemberships.length > 1 && !commercialActiveMembership;
       await authenticatedShowApp(...args);
       // Recuperação de senha tem sua própria tela (password-recovery-flow.js)
       // e já decidiu a visibilidade de #app/#login sozinha; a cortina não pode
       // ficar por cima dela.
-      if (window.isCarometroPasswordRecovery?.()) { hideBootShield(); return; }
-      if (pendingSchoolChoice) {
-        // authenticatedShowApp() já chamou load() internamente, mas com a
-        // escola ainda não resolvida por este módulo — precisa recalcular
-        // o vínculo ativo e buscar os dados de novo, agora com a escola
-        // certa.
-        await ensureSchoolSwitcherVisibility();
-        await window.load?.();
-      }
-      // O load() que já rodou dentro de authenticatedShowApp() (ou o
-      // segundo, só no caso acima) já disparou carometro:data-loaded, que
-      // já aciona a resolução de permissão em permissions-and-details.js.
-      // Em vez de rodar essa resolução de novo, aguarda a MESMA promessa
-      // já em andamento — dispatchEvent() é síncrono, mas o listener é
-      // assíncrono, então isto é o que garante que a permissão já foi
-      // aplicada antes de revelar #app, sem refazer o trabalho.
-      await window.__waitForCarometroPermission?.();
-      if (!user || endingSession) { returnToLogin(); return; }
+      if (window.isCarometroPasswordRecovery?.()) { abortBootEvents(); hideBootShield(); return; }
+      await ensureSchoolSwitcherVisibility();
+      schoolMembership();
+      // O evento de dados fica para depois da primeira pintura. Confirma a
+      // permissão diretamente antes de revelar qualquer dado da escola.
+      await window.refreshCarometroSchoolPermission?.();
+      if (!user || endingSession) { abortBootEvents(); returnToLogin(); return; }
       // #app é liberado internamente aqui para que os MutationObservers
       // existentes (mobile-layout.js, permissions-and-details.js,
       // student-edit-improvements.js, notification-center.js,
@@ -285,12 +315,28 @@ function initializeCommercialLoginFix() {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       }
       hideBootShield();
+      void profile().catch(error => console.error('Falha ao atualizar perfil:', error));
+      // A página já está visível e autorizada. Alunos e recursos complementares
+      // chegam depois, preservando a carga completa e a paginação existentes.
+      void Promise.resolve().then(() => window.load?.()).catch(error => {
+        console.error('Falha ao carregar dados iniciais:', error);
+        window.showCarometroInitialLoadError?.();
+      }).finally(releaseBootEvents);
     } catch (error) {
+      abortBootEvents();
       app?.classList.add('hidden');
       login?.classList.remove('hidden');
       hideBootShield();
       throw error;
     }
+  }
+  window.showApp = (...args) => {
+    // getSession e login podem chegar juntos; uma entrada basta.
+    if (bootPromise) return bootPromise;
+    bootPromise = bootApp(...args).finally(() => {
+      bootPromise = null;
+    });
+    return bootPromise;
   };
 }
 

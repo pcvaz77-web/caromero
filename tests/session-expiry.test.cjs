@@ -18,10 +18,10 @@ function harness(result) {
   const context = {
     window:{ addEventListener() {} },
     document:{ hidden:false, getElementById:node, querySelectorAll:() => [], addEventListener() {} },
-    db:{ auth:{ getUser:async () => result, signOut:async options => {
+    db:{ auth:{ getUser:async () => result, getSession:async () => ({ data:{ session:null }, error:null }), signOut:async options => {
       assert.equal(options.scope, 'local'); signOuts++; authCallback('SIGNED_OUT'); return { error:null };
     }, onAuthStateChange:callback => { authCallback = callback; } } },
-    clearCommercialLoginState() {}, setInterval() {},
+    clearCommercialLoginState() {}, setInterval() {}, setTimeout(callback) { callback(); },
     user:{ id:'existing' }, students:[1], classes:[1], selectedClassId:'class', selectedShift:'shift', detailStudentId:'student', permission:{ role:'admin' }
   };
   vm.createContext(context);
@@ -49,6 +49,7 @@ function harness(result) {
     assert.equal(offline.context.user.id, 'existing');
   }
   valid.signOutEvent();
+  await new Promise(setImmediate);
   assert.equal(valid.context.user, null);
   assert.equal(valid.node('app').classList.contains('hidden'), true);
   assert.match(source, /if \(!user \|\| endingSession\)/);
