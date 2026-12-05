@@ -1,4 +1,10 @@
 /* CARÔMETRO COMERCIAL — Painel do Proprietário */
+#platformRegularExamSchools .regular-exam-owner-row{display:grid;grid-template-columns:minmax(0,1fr) 46px minmax(220px,310px);align-items:center;gap:18px}
+#platformRegularExamSchools .regular-exam-owner-row>span{min-width:0}
+#platformRegularExamSchools .regular-exam-toggle{grid-column:2;cursor:pointer}
+#platformRegularExamSchools .regular-exam-reason{grid-column:3;display:grid;gap:6px;min-width:0;font-weight:700}
+#platformRegularExamSchools .regular-exam-reason select{width:100%;min-width:0}
+@media(max-width:700px){#platformRegularExamSchools .regular-exam-owner-row{grid-template-columns:minmax(0,1fr) 46px;gap:12px}#platformRegularExamSchools .regular-exam-reason{grid-column:1/-1}}
 body.platform-workspace-open { overflow:hidden; }
 .platform-workspace button:not(:disabled),.platform-workspace a[href],.platform-workspace [role="button"]{cursor:pointer}.platform-workspace button:disabled{cursor:not-allowed}
 .public-plans-login-button { position:relative; isolation:isolate; margin-top:12px; min-height:48px; display:flex; align-items:center; justify-content:center; gap:10px; overflow:hidden; border:1px solid #4169ef; color:#fff; background:linear-gradient(135deg,#1748d4 0%,#3568ee 48%,#6938df 100%); box-shadow:0 10px 24px #2c55d74a,0 0 0 1px #ffffff26 inset; font-weight:800; animation:public-plans-pulse 2.8s ease-in-out infinite; }

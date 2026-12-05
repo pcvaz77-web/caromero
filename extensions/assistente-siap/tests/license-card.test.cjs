@@ -10,7 +10,7 @@ const end = source.indexOf('  function featureHasFreeUse(', start);
 assert.ok(start >= 0 && end > start);
 
 function card(license) {
-  const context = { model: { license } };
+  const context = { model: { license }, URL };
   vm.runInNewContext(`${source.slice(start, end)}; result = licenseCard();`, context);
   return context.result;
 }
@@ -63,6 +63,6 @@ test('concessão e compra vencidas mostram link para os planos', () => {
   ]) {
     const html = card(license);
     assert.match(html, /Licença expirada/);
-    assert.match(html, /assistente-siap\.html#planos/);
+    assert.match(html, /assistente-siap#planos/);
   }
 });
