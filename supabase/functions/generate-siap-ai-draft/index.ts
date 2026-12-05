@@ -2,6 +2,7 @@ import { normalizeAccessEmail, emailAccessLicense } from './email-access.mjs'
 import { consumeDeviceFreeUse } from './device-free-use.mjs'
 import { examAccessForUser } from './exam-access.mjs'
 import { examBlockKey } from './exam-block.mjs'
+import { createExamUsageProof, verifyExamUsageProof } from './usage-proof.mjs'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const baseCorsHeaders = {
@@ -284,6 +285,22 @@ Deno.serve(async (request) => {
   try { rawBody = await request.json() } catch { return json(request, { ok: false, code: 'invalid_payload' }, 400) }
   const callerClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authorization } } })
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth:{ autoRefreshToken:false, persistSession:false } })
+  if (rawBody && typeof rawBody === 'object' && (rawBody as Record<string,unknown>).action === 'exam_usage_record') {
+    const body = rawBody as Record<string,unknown>
+    const proof = await verifyExamUsageProof(body.usageProof, serviceRoleKey)
+    const requestId = cleanText(body.requestId, 150)
+    const feature = body.feature
+    const model = cleanText(body.model, 100)
+    const inputTokens = Number(body.inputTokens)
+    const outputTokens = Number(body.outputTokens)
+    if (!proof || !/^resp_[a-zA-Z0-9_-]+$/.test(requestId) || !['exam_key','exam_student'].includes(String(feature)) || !model ||
+      !Number.isInteger(inputTokens) || inputTokens < 0 || inputTokens > 10000000 ||
+      !Number.isInteger(outputTokens) || outputTokens < 0 || outputTokens > 10000000) return json(request,{ok:false,code:'invalid_usage'},403)
+    const {error} = await admin.from('siap_ai_usage_events').upsert({
+      user_id:proof.userId,request_id:requestId,source:'exam',feature,model,input_tokens:inputTokens,output_tokens:outputTokens
+    },{onConflict:'request_id',ignoreDuplicates:true})
+    return error ? json(request,{ok:false,code:'usage_record_failed'},503) : json(request,{ok:true})
+  }
   if (rawBody && typeof rawBody === 'object' && (rawBody as Record<string,unknown>).action === 'email_device_session') {
     const email=normalizeAccessEmail((rawBody as Record<string,unknown>).email)
     if (!email) return json(request,{ok:false,code:'invalid_email'},400)
@@ -325,17 +342,21 @@ Deno.serve(async (request) => {
     license = (licenseData ?? {}) as LicenseStatus
   }
   const accessAction = rawBody && typeof rawBody === 'object' ? (rawBody as Record<string, unknown>).action : '';
+  const usageSession = rawBody && typeof rawBody === 'object' ? String((rawBody as Record<string,unknown>).usageSession ?? '') : ''
+  const usageIssuerKey = Deno.env.get('EXAM_USAGE_ISSUER_KEY') ?? ''
+  const usageProof = usageSession && usageIssuerKey && request.headers.get('X-Exam-Usage-Issuer') === usageIssuerKey
+    ? await createExamUsageProof(userId,usageSession,serviceRoleKey) : null
   if (['exam_preview','exam_bind','exam_check','exam_finish'].includes(String(accessAction))) {
     if(accessAction!=='exam_finish') {
       const access=await examAccessForUser(admin,userId);
-      if(access.active && ['carometro','granted','subscription'].includes(access.status)) return json(request,{ok:true,license:{examAccess:access}});
+      if(access.active && ['carometro','granted','subscription'].includes(access.status)) return json(request,{ok:true,license:{examAccess:access},usageProof});
     }
     let block;
     try { block=examBlockKey((rawBody as Record<string,unknown>).block); }
     catch { return json(request,{ok:false,code:'invalid_exam_block'},400); }
     const {data,error}=await admin.rpc('siap_exam_commerce_access',{p_user:userId,p_block:block,p_operation:String(accessAction).slice(5)});
     if(error) return json(request,{ok:false,code:'exam_access_failed'},503);
-    return json(request,{ok:true,license:{examAccess:data}});
+    return json(request,{ok:true,license:{examAccess:data},usageProof});
   }
   // Device sessions use a separate resolver; include the paid bundle there too.
   if (deviceToken) {
@@ -360,7 +381,7 @@ Deno.serve(async (request) => {
     return json(request, { ok:true, deviceToken:token, expiresAt, license })
   }
   if (rawBody && typeof rawBody === 'object' && (rawBody as Record<string, unknown>).action === 'license_status') {
-    return json(request, { ok: true, license, deviceExpiresAt:deviceToken ? new Date(Date.now() + 30 * 86400000).toISOString() : undefined })
+    return json(request, { ok: true, license, usageProof:license.examAccess?.active ? usageProof : null, deviceExpiresAt:deviceToken ? new Date(Date.now() + 30 * 86400000).toISOString() : undefined })
   }
   if (rawBody && typeof rawBody === 'object' && (rawBody as Record<string, unknown>).action === 'consume_feature') {
     const feature = cleanText((rawBody as Record<string, unknown>).feature, 20)
@@ -413,6 +434,15 @@ Deno.serve(async (request) => {
   }
 
   const result = await response.json() as Record<string, unknown>
+  const modelUsage = result.usage as Record<string,unknown> | undefined
+  if (typeof result.id === 'string' && modelUsage) {
+    const {error:usageLogError} = await admin.from('siap_ai_usage_events').upsert({
+      user_id:userId, request_id:result.id, source:'assistant', feature:featureKey,
+      model:String(result.model || Deno.env.get('OPENAI_MODEL') || 'gpt-5.6-luna'),
+      input_tokens:Number(modelUsage.input_tokens || 0),output_tokens:Number(modelUsage.output_tokens || 0)
+    },{onConflict:'request_id',ignoreDuplicates:true})
+    if (usageLogError) console.error('generate-siap-ai-draft: falha ao registrar uso de IA',usageLogError.code)
+  }
   const outputText = extractOutputText(result)
   let parsed: Record<string, unknown>
   try { parsed = JSON.parse(outputText) } catch { return json(request, { ok: false, code: 'invalid_model_output' }, 502) }

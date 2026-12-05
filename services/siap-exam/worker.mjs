@@ -25,16 +25,29 @@ export async function limitedJson(request, max = MAX_IMAGE + 3000) {
   for (;;) { const { value, done } = await reader.read(); if (done) break; length += value.length; if (length > max) { await reader.cancel(); throw new Error('Imagem muito grande.'); } text += decoder.decode(value, { stream: true }); }
   return JSON.parse(text + decoder.decode());
 }
-async function license(request, env, action='license_status', block) {
+async function license(request, env, action='license_status', block, usageSession) {
   const response = await fetch(env.LICENSE_ENDPOINT, {
     method: 'POST', signal: AbortSignal.timeout(15000),
     headers: { 'Content-Type': 'application/json', Origin: request.headers.get('Origin') || '', apikey: env.PUBLISHABLE_KEY,
-      Authorization: request.headers.get('Authorization') || '', 'X-Assistant-Session': request.headers.get('X-Assistant-Session') || '' },
-    body: JSON.stringify({ action, block })
+      Authorization: request.headers.get('Authorization') || '', 'X-Assistant-Session': request.headers.get('X-Assistant-Session') || '',
+      'X-Exam-Usage-Issuer':usageSession ? env.EXAM_USAGE_ISSUER_KEY || '' : '' },
+    body: JSON.stringify({ action, block, usageSession })
   });
   const result = await response.json();
   if(action==='exam_finish') { if(!response.ok||!result.ok||result.license?.examAccess?.status!=='finished') throw new Error('Falha ao finalizar'); return result.license.examAccess; }
-  return response.ok && result.ok && result.license?.examAccess?.active === true ? result.license.examAccess : null;
+  return response.ok && result.ok && result.license?.examAccess?.active === true ? {...result.license.examAccess,usageProof:result.usageProof||null} : null;
+}
+async function reportExamUsage(env, state, item, usage) {
+  if (!state.usageProof || !state.usageOrigin || !usage?.requestId) return;
+  try {
+    const response = await fetch(env.LICENSE_ENDPOINT, {
+      method:'POST',signal:AbortSignal.timeout(3000),
+      headers:{'Content-Type':'application/json',Origin:state.usageOrigin,apikey:env.PUBLISHABLE_KEY,Authorization:`Bearer ${env.PUBLISHABLE_KEY}`},
+      body:JSON.stringify({action:'exam_usage_record',usageProof:state.usageProof,requestId:usage.requestId,
+        feature:item.kind==='student'?'exam_student':'exam_key',model:usage.model,inputTokens:usage.inputTokens,outputTokens:usage.outputTokens})
+    });
+    if (!response.ok) console.warn('exam_usage_record_failed',{status:response.status});
+  } catch { console.warn('exam_usage_record_failed',{status:'network'}); }
 }
 export default {
   async fetch(request, env) {
@@ -59,6 +72,7 @@ export default {
       const body = await limitedJson(request);
       const action = url.pathname.split('/').at(-1);
       const id = url.pathname.split('/')[2];
+      const sessionId = action === 'create' ? crypto.randomUUID() : null;
       let access = null;
       if (action === 'create' || action === 'heartbeat' || action === 'finish-block') {
         // Existing desktop capability validates the immutable block for heartbeats.
@@ -74,7 +88,7 @@ export default {
           result=await env.EXAMS.get(env.EXAMS.idFromName(id)).fetch(new Request('https://internal/pause',{method:'POST',headers:{'X-Exam-Token':request.headers.get('X-Exam-Token')||''},body:'{"paused":true}'}));
           return new Response(result.body,{status:result.status,headers:{...Object.fromEntries(result.headers),...cors}});
         }
-        access = extension ? await license(request, env, block ? action==='create'?'exam_preview':roomStatus?.scanRequested?'exam_bind':'exam_preview':'license_status',block) : null;
+        access = extension ? await license(request, env, block ? action==='create'?'exam_preview':roomStatus?.scanRequested?'exam_bind':'exam_preview':'license_status',block,sessionId) : null;
         if(action==='heartbeat') body.accessMode=access?.status;
         if(action==='heartbeat') body.activated=!!roomStatus?.scanRequested && access?.active===true && access.status!=='pending_scan';
         if (access?.status==='credits' && !block) access=null;
@@ -90,8 +104,7 @@ export default {
         const allowed = await limiter.fetch(new Request('https://internal/create-limit', { method: 'POST', body: JSON.stringify({ owner }) }));
         if (!allowed.ok) result = allowed;
         else {
-          const sessionId = crypto.randomUUID();
-          result = await env.EXAMS.get(env.EXAMS.idFromName(sessionId)).fetch(new Request('https://internal/init', { method: 'POST', body: JSON.stringify({ ...body, sessionId, accessMode:access.status, accessExpiresAt:access.expiresAt }) }));
+          result = await env.EXAMS.get(env.EXAMS.idFromName(sessionId)).fetch(new Request('https://internal/init', { method: 'POST', body: JSON.stringify({ ...body, sessionId, accessMode:access.status, accessExpiresAt:access.expiresAt, usageProof:access.usageProof, usageOrigin:origin }) }));
         }
       } else if (uuid(id) && ['heartbeat', 'status', 'upload', 'image', 'key', 'review', 'pause', 'close', 'retry', 'discard', 'mobile-key', 'mobile-review', 'mobile-image', 'mobile-retry', 'mobile-discard', 'roster'].includes(action)) {
         if (!extension && ['heartbeat', 'key', 'review', 'pause', 'close', 'image', 'retry', 'discard', 'roster'].includes(action)) throw new Error('Operação exclusiva do computador.');
@@ -133,7 +146,7 @@ export class ExamSession {
           if (typeof body.context !== 'string' || body.context.length > 1000 || !body.context.trim()) throw new Error('Contexto inválido.');
           const desktop = token(), mobile = token();
           if(body.assessment && (typeof body.assessment.subject!=='string'||!body.assessment.subject.trim()||!Number.isInteger(body.assessment.total)||body.assessment.total<1||body.assessment.total>100)) throw new Error('Avaliação inválida.');
-          state = { accessMode:body.accessMode, block:body.block||null, scanRequested:false, activated:!body.block, assessment:body.assessment||null, sessionId: body.sessionId, context: body.context, desktop: await digest(desktop), mobile: await digest(mobile), expires: Math.min(Date.now() + TTL, body.accessExpiresAt ? Date.parse(body.accessExpiresAt) : Infinity), heartbeat: Date.now(), paused: false, items: [], key: null, mobileWorkflow: body.mobileWorkflow === true, roster: [] };
+          state = { accessMode:body.accessMode, block:body.block||null, scanRequested:false, activated:!body.block, assessment:body.assessment||null, sessionId: body.sessionId, context: body.context, desktop: await digest(desktop), mobile: await digest(mobile), expires: Math.min(Date.now() + TTL, body.accessExpiresAt ? Date.parse(body.accessExpiresAt) : Infinity), heartbeat: Date.now(), paused: false, items: [], key: null, mobileWorkflow: body.mobileWorkflow === true, roster: [], usageProof:body.usageProof||null, usageOrigin:body.usageOrigin||null };
           await this.storage.put('session', state); await this.storage.setAlarm(state.expires);
           return json({ ok: true, id: state.sessionId, desktop, mobile, expires: state.expires });
         }
@@ -239,7 +252,8 @@ export class ExamSession {
       }
       const started=Date.now();item.processingAt=started;item.timing={queueMs:Math.max(0,started-(item.queuedAt||started))};
       item.status='processing'; item.attempts++; await this.storage.put('item:'+item.id,item);
-      try { item.result=await recognize(await this.photo(item),this.env,item.kind==='student'?state.key:null,state.assessment); item.status='ready'; item.error=''; }
+      try { item.result=await recognize(await this.photo(item),this.env,item.kind==='student'?state.key:null,state.assessment,
+        usage => reportExamUsage(this.env,state,item,usage)); item.status='ready'; item.error=''; }
       catch (error) {
         item.status='error';
         const reason=String(error?.message||'');
@@ -271,7 +285,7 @@ export class ExamSession {
   }
 }
 
-export async function recognize(image, env, knownKey = null, assessment = null) {
+export async function recognize(image, env, knownKey = null, assessment = null, onUsage = null) {
   if(knownKey) knownKey=Core.validateKey(knownKey);
   if (!env.OPENAI_API_KEY) throw new Error('Serviço de leitura não configurado.');
   const object = properties => ({ type: 'object', additionalProperties: false, properties, required: Object.keys(properties) });
@@ -296,6 +310,8 @@ export async function recognize(image, env, knownKey = null, assessment = null) 
     throw new Error(response.status===400?'Configuração de leitura rejeitada.':[401,403].includes(response.status)?'Serviço de leitura sem autorização.':response.status===429&&code==='insufficient_quota'?'Cota de leitura esgotada.':response.status===429?'Limite temporário de leitura.':'Leitura indisponível.');
   }
   const result = await response.json();
+  if (onUsage && result.id && result.usage) await onUsage({requestId:result.id,model:result.model||env.OPENAI_MODEL||'gpt-5.6-sol',
+    inputTokens:Number(result.usage.input_tokens||0),outputTokens:Number(result.usage.output_tokens||0)});
   if (result.status !== 'completed') throw new Error(result.status==='incomplete'&&['max_output_tokens','max_tokens'].includes(result.incomplete_details?.reason)?'Limite de resposta da leitura.':'Leitura incompleta.');
   const text = (result.output || []).flatMap(o => o.content || []).filter(c => c.type === 'output_text').map(c => c.text).join('');
   let raw;

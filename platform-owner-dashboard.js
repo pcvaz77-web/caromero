@@ -159,8 +159,9 @@
               <div class="platform-siap-section-kicker"><span>Gestão de acessos</span><p>Concessões manuais por escola e por pessoa.</p></div>
               <section class="platform-panel platform-siap-school-access"><div class="platform-panel-head platform-siap-access-head"><div><h4>Concessões por escola</h4><p>Libere o Assistente SIAP por usuário. A Correção de Provas já acompanha o acesso ativo ao Carômetro.</p></div><label class="platform-siap-search"><span>Buscar professor</span><input id="platformSiapSchoolSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail"></label></div><div id="platformSiapSchoolAccess" class="platform-siap-school-list"><div class="meta">Carregando escolas e usuários…</div></div></section>
               <section class="platform-panel platform-siap-manual-license"><div class="platform-panel-head"><div><h4>Conceder acesso por e-mail</h4><p>Libere o Assistente SIAP para qualquer pessoa, mesmo sem vínculo com uma escola ou conta no Carômetro. Ela receberá um link para entrar com esse e-mail.</p></div></div><form id="platformSiapManualLicenseForm" class="platform-siap-manual-license-form"><label><span>Tipo de acesso</span><select id="platformSiapManualLicenseType" name="grantType"><option value="license">Licença por prazo</option><option value="free_trial">Teste grátis — 2 usos de cada função</option></select></label><label><span>E-mail da pessoa</span><input id="platformSiapManualLicenseEmail" name="email" type="email" autocomplete="email" maxlength="254" placeholder="pessoa@email.com" required></label><label id="platformSiapManualLicensePeriodWrap"><span>Prazo da licença</span><select id="platformSiapManualLicensePeriod" name="period"><option value="30">30 dias</option><option value="7">7 dias</option><option value="15">15 dias</option><option value="60">60 dias</option><option value="90">90 dias</option><option value="custom">Data final</option><option value="permanent">Permanente</option></select></label><label id="platformSiapManualLicenseDateWrap" class="hidden"><span>Data final</span><input id="platformSiapManualLicenseDate" name="expiresOn" type="date"></label><button class="btn primary" type="submit">Conceder acesso</button></form><p id="platformSiapManualLicenseHint" class="platform-siap-manual-license-hint">A licença libera o uso durante o prazo escolhido. O teste grátis libera 2 usos de planejamento, execução de conteúdo, frequência e PEI, uma vez por pessoa.</p><div class="platform-siap-extension-share"><label for="platformSiapExtensionLink">Página oficial de instalação do Assistente SIAP</label><div><input id="platformSiapExtensionLink" type="url" readonly><button id="platformSiapExtensionCopy" class="btn secondary" type="button">Copiar link</button><a id="platformSiapExtensionOpen" class="btn secondary" target="_blank" rel="noopener noreferrer">Abrir página</a></div></div><p id="platformSiapManualLicenseStatus" class="platform-siap-manual-license-status" role="status" aria-live="polite"></p></section>
+              <section class="platform-panel platform-siap-manual-license platform-siap-exam-email"><div class="platform-panel-head"><div><h4>Correção de Provas por e-mail</h4><p>Libere a correção separadamente para clientes do Assistente SIAP, mesmo sem Carômetro. A licença de planejamento não será alterada.</p></div></div><form id="platformSiapExamLookupForm" class="platform-siap-manual-license-form"><label><span>E-mail da pessoa</span><input id="platformSiapExamEmail" type="email" autocomplete="email" maxlength="254" placeholder="pessoa@email.com" required></label><button class="btn secondary" type="submit">Localizar acesso</button></form><div id="platformSiapExamResult" class="platform-siap-exam-result" role="status" aria-live="polite"></div></section>
               <div class="platform-siap-section-kicker"><span>Comercial</span><p>Clientes, vencimentos e planos disponíveis para contratação.</p></div>
-              <section class="platform-panel platform-siap-customers"><div class="platform-panel-head"><div><h4>Clientes e vencimentos</h4><p>Acompanhe acessos gratuitos, assinaturas, novos clientes e dias restantes.</p></div></div><div id="platformSiapCustomerStats" class="platform-siap-customer-stats"><div class="meta">Carregando clientes…</div></div><div class="platform-table-wrap"><table class="platform-table platform-siap-customer-table"><thead><tr><th>Cliente</th><th>Acesso</th><th>Plano</th><th>Início</th><th>Vencimento</th><th>Dias restantes</th><th>Situação</th></tr></thead><tbody id="platformSiapCustomersBody"></tbody></table></div></section>
+              <section class="platform-panel platform-siap-customers"><div class="platform-panel-head platform-siap-access-head"><div><h4>Clientes e vencimentos</h4><p>Busque pelo nome ou e-mail e abra o perfil para ver acesso, escola e uso de IA.</p></div><label class="platform-siap-search"><span>Buscar cliente</span><input id="platformSiapCustomerSearch" type="search" autocomplete="off" placeholder="Nome ou e-mail"></label></div><div id="platformSiapCustomerStats" class="platform-siap-customer-stats"><div class="meta">Carregando clientes…</div></div><div class="platform-table-wrap"><table class="platform-table platform-siap-customer-table"><thead><tr><th>Cliente</th><th>Acesso</th><th>Plano</th><th>Início</th><th>Vencimento</th><th>Dias restantes</th><th>Situação</th></tr></thead><tbody id="platformSiapCustomersBody"></tbody></table></div></section>
               <section class="platform-panel platform-siap-plans"><div class="platform-panel-head"><div><h4>Preços do Assistente</h4><p>Valores independentes dos planos das escolas.</p></div></div><div id="platformSiapPlans" class="platform-siap-plan-grid"><div class="meta">Carregando preços…</div></div></section>
               <section class="platform-panel platform-siap-black-friday"><div class="platform-panel-head"><div><h4>Black Friday do Assistente</h4><p>Prepare os preços agora e ative a campanha quando os quatro checkouts estiverem prontos.</p></div><span id="platformSiapBlackFridayStatus" class="platform-badge">Desligada</span></div><div id="platformSiapBlackFriday" class="platform-siap-black-friday-body"><div class="meta">Carregando campanha…</div></div></section>
               <section class="platform-panel platform-siap-boundary"><div class="platform-panel-head"><h4>Separação protegida</h4></div><div class="platform-panel-body"><p>Este módulo não altera escolas, alunos, turmas ou assinaturas existentes. A licença institucional e a assinatura individual são avaliadas de forma independente.</p></div></section>
@@ -429,10 +430,16 @@
     };
   }
 
+  let siapCustomerSearch = '';
   function renderSiapCustomers(customers, error) {
     const stats = document.getElementById('platformSiapCustomerStats');
     const body = document.getElementById('platformSiapCustomersBody');
     if (!stats || !body) return;
+    const search = document.getElementById('platformSiapCustomerSearch');
+    if (search) {
+      search.value = siapCustomerSearch;
+      search.oninput = () => { siapCustomerSearch = search.value; renderSiapCustomers(customers, error); };
+    }
     if (error) {
       stats.innerHTML = '<div class="empty">O acompanhamento ficará disponível após a aplicação da nova etapa do Assistente SIAP.</div>';
       body.innerHTML = '';
@@ -450,8 +457,10 @@
       ['Novos em 3 dias', newest],
       ['Assinaturas pagas', paid]
     ].map(([label,value]) => `<article><span>${esc(label)}</span><strong>${esc(value)}</strong></article>`).join('');
-    if (!rows.length) {
-      body.innerHTML = '<tr><td colspan="7"><div class="empty">Nenhum cliente do Assistente SIAP encontrado.</div></td></tr>';
+    const query = siapCustomerSearch.trim().toLocaleLowerCase('pt-BR');
+    const visibleRows = query ? rows.filter(item => `${item.full_name || ''} ${item.email || ''}`.toLocaleLowerCase('pt-BR').includes(query)) : rows;
+    if (!visibleRows.length) {
+      body.innerHTML = `<tr><td colspan="7"><div class="empty">${rows.length ? 'Nenhum cliente encontrado para essa busca.' : 'Nenhum cliente do Assistente SIAP encontrado.'}</div></td></tr>`;
       return;
     }
     const statusLabels = {
@@ -459,8 +468,8 @@
       pending_payment:'Pagamento pendente', suspended:'Suspenso', expired:'Vencido'
     };
     const planLabel = item => item.plan_name || (item.owner_granted ? 'Concessão do proprietário' : (item.entitlement_type === 'trial' ? 'Teste gratuito' : 'Sem plano'));
-    body.innerHTML = rows.map(item => `<tr>
-      <td data-label="Cliente"><strong>${esc(item.full_name || 'Nome não informado')}</strong><span>${esc(item.email || '')}</span>${item.is_new_customer ? '<b class="platform-badge active">Novo</b>' : ''}</td>
+    body.innerHTML = visibleRows.map(item => `<tr>
+      <td data-label="Cliente"><button type="button" class="platform-siap-customer-profile" data-siap-customer-id="${esc(item.user_id)}"><strong>${esc(item.full_name || 'Nome não informado')}</strong><span>${esc(item.email || '')}</span><small>Ver perfil e uso de IA</small></button>${item.is_new_customer ? '<b class="platform-badge active">Novo</b>' : ''}</td>
       <td data-label="Acesso">${item.owner_granted ? 'Autorização manual' : (item.entitlement_type === 'subscription' ? 'Assinatura' : 'Teste')}</td>
       <td data-label="Plano">${esc(planLabel(item))}</td>
       <td data-label="Início">${item.customer_since ? esc(shortDate(item.customer_since)) : '—'}</td>
@@ -468,6 +477,44 @@
       <td data-label="Dias restantes"><strong>${item.days_remaining === null ? '—' : esc(item.days_remaining)}</strong></td>
       <td data-label="Situação"><span class="platform-siap-customer-status ${esc(item.access_status)}">${esc(statusLabels[item.access_status] || item.access_status)}</span></td>
     </tr>`).join('');
+    body.querySelectorAll('[data-siap-customer-id]').forEach(button => {
+      button.onclick = () => openSiapCustomerProfile(button.dataset.siapCustomerId);
+    });
+  }
+
+  async function openSiapCustomerProfile(userId) {
+    let modal = document.getElementById('platformSiapCustomerProfileModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'platformSiapCustomerProfileModal';
+      modal.className = 'modal-bg platform-siap-profile-bg';
+      modal.innerHTML = '<div class="modal platform-siap-profile-modal"><div class="modal-head"><h3>Perfil do cliente</h3><button class="close" type="button" aria-label="Fechar perfil">×</button></div><div id="platformSiapCustomerProfileBody" class="platform-siap-profile-body"></div></div>';
+      document.body.appendChild(modal);
+      modal.querySelector('.close').onclick = () => modal.classList.add('hidden');
+      modal.onclick = event => { if (event.target === modal) modal.classList.add('hidden'); };
+    }
+    modal.classList.remove('hidden');
+    const target = document.getElementById('platformSiapCustomerProfileBody');
+    target.textContent = 'Carregando perfil…';
+    const { data, error } = await db.rpc('platform_siap_customer_profile', { p_user_id:userId });
+    if (error || !data?.customer) { target.textContent = error?.message || 'Não foi possível carregar este perfil.'; return; }
+    const customer = data.customer;
+    const statusLabels = {active:'Ativo', trial:'Teste ativo', expiring:'Vencendo em breve', authorized:'Autorizado', pending_payment:'Pagamento pendente', suspended:'Suspenso', expired:'Vencido'};
+    const examLabels = {active:'Liberada', expired:'Vencida', revoked:'Desligada', not_granted:'Não liberada'};
+    const featureLabels = {planning:'Planejamento', pei:'PEI', exam_key:'Gabaritos lidos', exam_student:'Provas de alunos lidas'};
+    const usage = data.usage || [];
+    const totalCalls = usage.reduce((sum, item) => sum + Number(item.calls || 0), 0);
+    const inputTokens = usage.reduce((sum, item) => sum + Number(item.inputTokens || 0), 0);
+    const outputTokens = usage.reduce((sum, item) => sum + Number(item.outputTokens || 0), 0);
+    const schools = data.schools || [];
+    const schoolLabels = schools.length ? schools.map(item => `<li>${esc(item.name)} · ${esc(item.role)}</li>`).join('') : '<li>Cliente externo: sem vínculo escolar ativo no Carômetro.</li>';
+    const usageRows = usage.length ? usage.map(item => `<tr><td>${esc(featureLabels[item.feature] || item.feature)}</td><td>${esc(Number(item.calls || 0).toLocaleString('pt-BR'))}</td><td>${esc((Number(item.inputTokens || 0) + Number(item.outputTokens || 0)).toLocaleString('pt-BR'))}</td></tr>`).join('') : '<tr><td colspan="3">Ainda sem chamadas registradas desde o início deste monitoramento.</td></tr>';
+    const remaining = customer.days_remaining == null ? (customer.access_status === 'active' ? 'Sem prazo definido' : '—') : `${customer.days_remaining} dia(s)`;
+    const status = customer.access_status === 'expired' && customer.payment_status === 'cancelled' ? 'Cancelado' : statusLabels[customer.access_status] || customer.access_status;
+    target.innerHTML = `<div class="platform-siap-profile-identity"><strong>${esc(customer.full_name || 'Nome não informado')}</strong><span>${esc(customer.email || '')}</span></div>
+      <div class="platform-siap-profile-grid"><section><h4>Acesso ao Assistente SIAP</h4><p>Situação: <strong>${esc(status)}</strong></p><p>Dias restantes: <strong>${esc(remaining)}</strong></p><p>Vencimento: ${customer.access_ends_at ? esc(shortDate(customer.access_ends_at)) : 'Sem data definida'}</p></section><section><h4>Correção de Provas</h4><p>Situação individual: <strong>${esc(examLabels[data.exam?.status] || 'Não liberada')}</strong></p><p>${data.exam?.expiresAt ? `Até ${esc(shortDate(data.exam.expiresAt))}` : 'Sem prazo individual definido'}</p></section></div>
+      <section><h4>Escola</h4><ul>${schoolLabels}</ul></section>
+      <section><h4>Uso de IA registrado</h4><p><strong>${esc(totalCalls.toLocaleString('pt-BR'))}</strong> chamadas · <strong>${esc((inputTokens + outputTokens).toLocaleString('pt-BR'))}</strong> tokens (${esc(inputTokens.toLocaleString('pt-BR'))} entrada + ${esc(outputTokens.toLocaleString('pt-BR'))} saída)</p><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Recurso</th><th>Chamadas</th><th>Tokens</th></tr></thead><tbody>${usageRows}</tbody></table></div><p class="meta">O Assistente passa a registrar novas chamadas nesta atualização. A medição de provas depende da habilitação da comunicação segura entre serviços. O uso anterior e o valor cobrado pela OpenAI não estão disponíveis por pessoa.</p></section>`;
   }
 
   function renderSiapSchoolAccess(members, error) {
@@ -630,6 +677,77 @@
       } finally {
         submit.disabled = false;
       }
+    };
+  }
+
+  function setupSiapExamEmailAccess() {
+    const form = document.getElementById('platformSiapExamLookupForm');
+    if (!form || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
+    const emailInput = document.getElementById('platformSiapExamEmail');
+    const result = document.getElementById('platformSiapExamResult');
+    emailInput.oninput = () => { result.innerHTML = ''; };
+
+    async function manage(email, action, expiresAt = null) {
+      const { data, error } = await db.rpc('platform_manage_siap_exam_access_by_email', {
+        p_email:email, p_action:action, p_expires_at:expiresAt
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    function showAccess(data) {
+      result.classList.remove('error');
+      if (!data?.found) {
+        result.innerHTML = '<p>Conta não encontrada. Conceda primeiro o acesso ao Assistente SIAP no formulário acima; depois localize este e-mail novamente.</p>';
+        return;
+      }
+      const labels = {
+        active:data.expiresAt ? `Liberada até ${shortDate(data.expiresAt)}` : 'Liberada sem prazo',
+        expired:'Concessão vencida', revoked:'Concessão revogada', not_granted:'Ainda não liberada'
+      };
+      result.innerHTML = `<div class="platform-siap-exam-identity"><strong>${esc(data.email)}</strong><span>${esc(labels[data.status] || 'Situação desconhecida')}</span></div>
+        <div class="platform-siap-exam-controls"><label><span>Prazo da correção</span><select id="platformSiapExamPeriod"><option value="30">30 dias</option><option value="7">7 dias</option><option value="15">15 dias</option><option value="60">60 dias</option><option value="90">90 dias</option><option value="custom">Data final</option><option value="permanent">Permanente</option></select></label><label id="platformSiapExamDateWrap" class="hidden"><span>Data final</span><input id="platformSiapExamDate" type="date"></label><button id="platformSiapExamGrant" class="btn primary" type="button">${data.status === 'active' ? 'Renovar acesso' : 'Liberar correção'}</button>${data.status === 'active' ? '<button id="platformSiapExamRevoke" class="btn danger-outline" type="button">Desligar acesso</button>' : ''}</div><p id="platformSiapExamActionStatus" class="platform-siap-manual-license-status" aria-live="polite"></p>`;
+      const period = document.getElementById('platformSiapExamPeriod');
+      const dateWrap = document.getElementById('platformSiapExamDateWrap');
+      period.onchange = () => dateWrap.classList.toggle('hidden', period.value !== 'custom');
+      const actionStatus = document.getElementById('platformSiapExamActionStatus');
+      const grant = document.getElementById('platformSiapExamGrant');
+      grant.onclick = async () => {
+        let expiresAt = null;
+        if (period.value === 'custom') {
+          const date = document.getElementById('platformSiapExamDate').value;
+          if (!date) { actionStatus.textContent = 'Escolha a data final.'; return; }
+          expiresAt = new Date(`${date}T23:59:59-03:00`).toISOString();
+          if (Date.parse(expiresAt) <= Date.now()) { actionStatus.textContent = 'A data final deve estar no futuro.'; return; }
+        } else if (period.value !== 'permanent') {
+          expiresAt = new Date(Date.now() + Number(period.value) * 86400000).toISOString();
+        }
+        grant.disabled = true;
+        actionStatus.textContent = 'Salvando a concessão…';
+        try { showAccess(await manage(data.email, 'grant', expiresAt)); }
+        catch (error) { actionStatus.textContent = error.message || 'Não foi possível liberar a correção.'; grant.disabled = false; }
+      };
+      const revoke = document.getElementById('platformSiapExamRevoke');
+      if (revoke) revoke.onclick = async () => {
+        if (!window.confirm(`Desligar a Correção de Provas para ${data.email}?`)) return;
+        revoke.disabled = true;
+        actionStatus.textContent = 'Desligando o acesso…';
+        try { showAccess(await manage(data.email, 'revoke')); }
+        catch (error) { actionStatus.textContent = error.message || 'Não foi possível desligar o acesso.'; revoke.disabled = false; }
+      };
+    }
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const email = emailInput.value.trim().toLowerCase();
+      const submit = form.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      result.classList.remove('error');
+      result.textContent = 'Localizando conta…';
+      try { showAccess(await manage(email, 'lookup')); }
+      catch (error) { result.classList.add('error'); result.textContent = error.message || 'Não foi possível localizar a conta.'; }
+      finally { submit.disabled = false; }
     };
   }
 
@@ -2225,6 +2343,7 @@
     renderSiapCustomers(siapCustomersResult.data || [], siapCustomersResult.error);
     renderSiapSchoolAccess(siapSchoolUsersResult.data || [], siapSchoolUsersResult.error);
     setupSiapManualLicenseForm();
+    setupSiapExamEmailAccess();
     refreshShowSubscriptionToggle(describeSubscriptionVisibility(settingsResult));
     refreshShowActivitySiteToggle(activitySettingsResult);
 
