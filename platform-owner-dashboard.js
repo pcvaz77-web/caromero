@@ -501,18 +501,25 @@
     const customer = data.customer;
     const statusLabels = {active:'Ativo', trial:'Teste ativo', expiring:'Vencendo em breve', authorized:'Autorizado', pending_payment:'Pagamento pendente', suspended:'Suspenso', expired:'Vencido'};
     const examLabels = {active:'Liberada', expired:'Vencida', revoked:'Desligada', not_granted:'Não liberada'};
+    const examSources = {carometro:'Ativa pelo Carômetro', individual:'Ativa por concessão individual', subscription:'Ativa por assinatura de provas', credits:'Ativa com créditos de provas', none:'Não liberada'};
+    const roleLabels = {school_admin:'Administrador(a)', coordinator:'Coordenador(a)', teacher:'Professor(a)', secretary:'Secretário(a)'};
     const featureLabels = {planning:'Planejamento', pei:'PEI', exam_key:'Gabaritos lidos', exam_student:'Provas de alunos lidas'};
     const usage = data.usage || [];
     const totalCalls = usage.reduce((sum, item) => sum + Number(item.calls || 0), 0);
     const inputTokens = usage.reduce((sum, item) => sum + Number(item.inputTokens || 0), 0);
     const outputTokens = usage.reduce((sum, item) => sum + Number(item.outputTokens || 0), 0);
     const schools = data.schools || [];
-    const schoolLabels = schools.length ? schools.map(item => `<li>${esc(item.name)} · ${esc(item.role)}</li>`).join('') : '<li>Cliente externo: sem vínculo escolar ativo no Carômetro.</li>';
+    const schoolLabels = schools.length ? schools.map(item => `<li>${esc(item.name)} · ${esc(roleLabels[item.role] || item.role)}</li>`).join('') : '<li>Cliente externo: sem vínculo escolar ativo no Carômetro.</li>';
     const usageRows = usage.length ? usage.map(item => `<tr><td>${esc(featureLabels[item.feature] || item.feature)}</td><td>${esc(Number(item.calls || 0).toLocaleString('pt-BR'))}</td><td>${esc((Number(item.inputTokens || 0) + Number(item.outputTokens || 0)).toLocaleString('pt-BR'))}</td></tr>`).join('') : '<tr><td colspan="3">Ainda sem chamadas registradas desde o início deste monitoramento.</td></tr>';
     const remaining = customer.days_remaining == null ? (customer.access_status === 'active' ? 'Sem prazo definido' : '—') : `${customer.days_remaining} dia(s)`;
     const status = customer.access_status === 'expired' && customer.payment_status === 'cancelled' ? 'Cancelado' : statusLabels[customer.access_status] || customer.access_status;
+    const effectiveExam = data.examEffective || {active:false,source:'none'};
+    const examExpiry = effectiveExam.expiresAt ? `<p>Acesso até ${esc(shortDate(effectiveExam.expiresAt))}</p>` : '';
+    const schoolBlock = !effectiveExam.active && Number(effectiveExam.eligibleSchools) > Number(effectiveExam.enabledSchools)
+      ? '<p>Acesso pelo Carômetro desligado em uma das escolas elegíveis.</p>' : '';
+    const creditCount = effectiveExam.source === 'credits' ? `<p>${esc(effectiveExam.credits)} crédito(s) de prova disponível(is).</p>` : '';
     target.innerHTML = `<div class="platform-siap-profile-identity"><strong>${esc(customer.full_name || 'Nome não informado')}</strong><span>${esc(customer.email || '')}</span></div>
-      <div class="platform-siap-profile-grid"><section><h4>Acesso ao Assistente SIAP</h4><p>Situação: <strong>${esc(status)}</strong></p><p>Dias restantes: <strong>${esc(remaining)}</strong></p><p>Vencimento: ${customer.access_ends_at ? esc(shortDate(customer.access_ends_at)) : 'Sem data definida'}</p></section><section><h4>Correção de Provas</h4><p>Situação individual: <strong>${esc(examLabels[data.exam?.status] || 'Não liberada')}</strong></p><p>${data.exam?.expiresAt ? `Até ${esc(shortDate(data.exam.expiresAt))}` : 'Sem prazo individual definido'}</p></section></div>
+      <div class="platform-siap-profile-grid"><section><h4>Acesso ao Assistente SIAP</h4><p>Situação: <strong>${esc(status)}</strong></p><p>Dias restantes: <strong>${esc(remaining)}</strong></p><p>Vencimento: ${customer.access_ends_at ? esc(shortDate(customer.access_ends_at)) : 'Sem data definida'}</p></section><section><h4>Correção de Provas</h4><p>Situação: <strong>${esc(examSources[effectiveExam.source] || 'Não liberada')}</strong></p>${examExpiry}${creditCount}${schoolBlock}<p>Concessão individual: <strong>${esc(examLabels[data.exam?.status] || 'Não liberada')}</strong></p>${data.exam?.expiresAt ? `<p>Prazo individual: ${esc(shortDate(data.exam.expiresAt))}</p>` : ''}</section></div>
       <section><h4>Escola</h4><ul>${schoolLabels}</ul></section>
       <section><h4>Uso de IA registrado</h4><p><strong>${esc(totalCalls.toLocaleString('pt-BR'))}</strong> chamadas · <strong>${esc((inputTokens + outputTokens).toLocaleString('pt-BR'))}</strong> tokens (${esc(inputTokens.toLocaleString('pt-BR'))} entrada + ${esc(outputTokens.toLocaleString('pt-BR'))} saída)</p><div class="platform-table-wrap"><table class="platform-table"><thead><tr><th>Recurso</th><th>Chamadas</th><th>Tokens</th></tr></thead><tbody>${usageRows}</tbody></table></div><p class="meta">O Assistente passa a registrar novas chamadas nesta atualização. A medição de provas depende da habilitação da comunicação segura entre serviços. O uso anterior e o valor cobrado pela OpenAI não estão disponíveis por pessoa.</p></section>`;
   }
