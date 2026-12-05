@@ -2,12 +2,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const home = document.getElementById('cepiHome');
   if (!home || document.getElementById('cepiWorkspace')) return;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[character]));
-  const examSuspensionMessage = result => result?.license?.examAccess?.status === 'school_suspended_payment'
-    ? 'A extensão já está instalada e funcionando. A correção de provas foi temporariamente suspensa por falta de pagamento da escola.'
-    : result?.license?.examAccess?.status === 'school_disabled'
-      ? 'A extensão já está instalada e funcionando. A correção de provas está temporariamente desativada para esta escola.'
-      : '';
   const extensionResponded = result => result?.ok === true || !!result?.license || !!result?.extensionVersion || result?.code === 'persistent_session_not_allowed';
+  const examSuspensionMessage = (result, school) => {
+    const reason = school?.enabled === false
+      ? school.reason === 'payment' ? 'school_suspended_payment' : 'school_disabled'
+      : result?.license?.examAccess?.status;
+    if (reason === 'school_suspended_payment') return extensionResponded(result)
+      ? 'A extensão respondeu, mas o serviço não autorizou o uso desse recurso por falta de pagamento da escola.'
+      : 'A correção de provas está bloqueada por falta de pagamento da escola.';
+    if (reason === 'school_disabled') return extensionResponded(result)
+      ? 'A extensão respondeu, mas a correção de provas está desativada para esta escola.'
+      : 'A correção de provas está desativada para esta escola.';
+    return '';
+  };
   const year = new Date().getFullYear();
   const kinds = { bloco:'Prova de Bloco', bimestral:'Prova Bimestral', simulado:'Simulado', eletiva:'Eletivas', clube:'Clubes', oficina:'Oficinas' };
   const cards = [
@@ -74,6 +81,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let section = 'provas';
   let schoolId = null;
+  const schoolExamStatus = async () => {
+    try {
+      const {data,error} = await db.rpc('get_regular_exam_school_status',{p_school_id:schoolId});
+      return error || !data ? {unavailable:true} : data;
+    } catch { return {unavailable:true}; }
+  };
   let access = null;
   let tests = [];
   let questions = [];
@@ -359,19 +372,24 @@ document.addEventListener('DOMContentLoaded', () => {
     setWorkspaceBack();
     $('cepiWorkspaceNew').classList.add('hidden');
     const available=editor()?activeTests().filter(test=>['ready','applied'].includes(test.status)&&assignedToTest(test)):[];
-    $('cepiWorkspaceContent').innerHTML=`<div class="cepi-workspace-item"><h4>Extensão neste computador</h4><p>O Carômetro verifica a extensão automaticamente. Depois, escolha uma prova com questões completas e uma turma ativa para gerar o QR Code. O celular abre a página de leitura ao apontar a câmera para o código exibido aqui.</p><p id="cepiHubStatus" class="cepi-connection-status" role="status">Verificando a extensão…</p><div class="cepi-workspace-actions"><a class="btn secondary" id="cepiHubInstall" target="_blank" rel="noopener noreferrer">Instalar extensão</a><button class="btn secondary" id="cepiHubConnect" type="button">Tentar conectar novamente</button></div></div><p class="cepi-workspace-hint">A correção fica disponível automaticamente quando todas as questões da prova forem lançadas.</p><div class="cepi-workspace-actions">${actionButton('Ver provas','show-tests','')}</div><div class="cepi-workspace-list cepi-workspace-questions">${available.map(test=>`<article class="cepi-workspace-item${blockCardClass(test)}"><h4>${esc(displayTitle(test.title))}</h4><p>${test.question_count} questões · ${test.class_ids?.length||0} turma(s) vinculada(s)</p>${actionButton('Corrigir cartões pelo celular','correct-cards',test.id,true)}</article>`).join('')||'<div class="cepi-empty">Nenhuma prova com questões completas nesta escola.</div>'}</div>`;
+    $('cepiWorkspaceContent').innerHTML=`<div class="cepi-workspace-item"><h4>Extensão neste computador</h4><p>O Carômetro verifica a extensão automaticamente. Depois, escolha uma prova com questões completas e uma turma ativa para gerar o QR Code. O celular abre a página de leitura ao apontar a câmera para o código exibido aqui.</p><p id="cepiHubStatus" class="cepi-connection-status" role="status">Verificando a extensão…</p><div class="cepi-workspace-actions"><a class="btn secondary" id="cepiHubInstall" hidden style="display:none" target="_blank" rel="noopener noreferrer">Instalar extensão</a><button class="btn secondary" id="cepiHubConnect" type="button">Tentar conectar novamente</button></div></div><p class="cepi-workspace-hint">A correção fica disponível automaticamente quando todas as questões da prova forem lançadas.</p><div class="cepi-workspace-actions">${actionButton('Ver provas','show-tests','')}</div><div class="cepi-workspace-list cepi-workspace-questions">${available.map(test=>`<article class="cepi-workspace-item${blockCardClass(test)}"><h4>${esc(displayTitle(test.title))}</h4><p>${test.question_count} questões · ${test.class_ids?.length||0} turma(s) vinculada(s)</p>${actionButton('Corrigir cartões pelo celular','correct-cards',test.id,true)}</article>`).join('')||'<div class="cepi-empty">Nenhuma prova com questões completas nesta escola.</div>'}</div>`;
     $('cepiHubInstall').href=window.CAROMETRO_RUNTIME_CONFIG?.siapAssistantStoreUrl||'https://chromewebstore.google.com/detail/fgpjjlikinpcjpmmjehbgbfonnbfibnc';
     const verifyHubExtension=async()=>{
       const button=$('cepiHubConnect'),status=$('cepiHubStatus'),install=$('cepiHubInstall');
       button.disabled=true;status.dataset.state='loading';status.textContent='Verificando a extensão neste computador…';
+      install.hidden=true;install.style.display='none';
       const connectorAvailable=typeof window.connectCarometroCorrectionExtension==='function';
-      const result=connectorAvailable ? await window.connectCarometroCorrectionExtension().catch(()=>({ok:false,code:'CONNECTION_FAILED'})) : {ok:false,code:'SITE_CONNECTOR_UNAVAILABLE'};
+      const [school,result]=await Promise.all([
+        schoolExamStatus(),
+        connectorAvailable ? window.connectCarometroCorrectionExtension().catch(()=>({ok:false,code:'CONNECTION_FAILED'})) : Promise.resolve({ok:false,code:'SITE_CONNECTOR_UNAVAILABLE'})
+      ]);
       if(!status.isConnected||!ensureContext())return;
-      const active=result?.ok===true&&result.license?.examAccess?.active===true;
+      if(school.unavailable){status.dataset.state='error';status.textContent='Não foi possível verificar a liberação da correção para esta escola. Tente novamente.';button.disabled=false;return;}
+      const active=school.enabled!==false&&result?.ok===true&&result.license?.examAccess?.active===true;
       const ready=active&&window.CepiCorrection.supportsExtension(result.extensionVersion);
       status.dataset.state=ready?'success':'error';
-      status.textContent=ready?'✓ Extensão instalada e conectada. Escolha uma prova com questões completas abaixo.':active?'Atualize a extensão pela loja e recarregue o Carômetro.':examSuspensionMessage(result)|| (result?.ok===true?'A extensão respondeu, mas esta conta não teve o acesso à correção confirmado.':result?.code==='SITE_CONNECTOR_UNAVAILABLE'?'O Carômetro não carregou a integração com a extensão. Recarregue esta página.':result?.code==='SESSION_EXPIRED'||result?.code==='INVALID_SESSION'?'A sessão do Carômetro expirou. Entre novamente e tente conectar.':result?.code==='LICENSE_CONNECTION_FAILED'||result?.code==='LICENSE_REQUEST_FAILED'?'A extensão respondeu, mas não conseguiu validar o acesso. Tente novamente em instantes.':result?.code==='persistent_session_not_allowed'?'A extensão respondeu, mas o serviço não autorizou esta conta para a correção. Confira a conta conectada.':'A extensão não respondeu neste navegador. Recarregue a extensão local e depois esta página.');
-      install.hidden=ready || (extensionResponded(result) && !active);install.style.display=install.hidden?'none':'';button.hidden=ready;button.style.display=ready?'none':'';button.disabled=false;
+      status.textContent=ready?'✓ Extensão instalada e conectada. Escolha uma prova com questões completas abaixo.':examSuspensionMessage(result,school)|| (active?'Atualize a extensão pela loja e recarregue o Carômetro.':result?.ok===true?'A extensão respondeu, mas esta conta não teve o acesso à correção confirmado.':result?.code==='SITE_CONNECTOR_UNAVAILABLE'?'O Carômetro não carregou a integração com a extensão. Recarregue esta página.':result?.code==='SESSION_EXPIRED'||result?.code==='INVALID_SESSION'?'A sessão do Carômetro expirou. Entre novamente e tente conectar.':result?.code==='LICENSE_CONNECTION_FAILED'||result?.code==='LICENSE_REQUEST_FAILED'?'A extensão respondeu, mas não conseguiu validar o acesso. Tente novamente em instantes.':result?.code==='persistent_session_not_allowed'?'A extensão respondeu, mas o serviço não autorizou esta conta para a correção. Confira a conta conectada.':'A extensão não respondeu neste navegador. Recarregue a extensão local e depois esta página.');
+      install.hidden=school.enabled===false || ready || (extensionResponded(result) && !active);install.style.display=install.hidden?'none':'';button.hidden=ready;button.style.display=ready?'none':'';button.disabled=false;
       if(active&&!ready)install.textContent='Atualizar extensão';
     };
     $('cepiHubConnect').onclick=verifyHubExtension;
@@ -751,7 +769,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if(expired)$('cepiCorrectionLive').innerHTML='<div class="cepi-workspace-hint">A sessão de leitura expirou. Gere outro QR Code e leia os cartões novamente. Os resultados já registrados no Carômetro continuam salvos.</div>';
     const setup=document.createElement('div');
-    setup.innerHTML='<strong>Extensão neste computador</strong><p id="cepiCorrectionExtensionStatus" class="cepi-connection-status" role="status">Verificando a extensão…</p><div class="cepi-workspace-actions"><a id="cepiCorrectionInstall" class="btn secondary" target="_blank" rel="noopener noreferrer">Instalar extensão</a><button id="cepiCorrectionConnect" class="btn secondary" type="button">Tentar conectar novamente</button></div>';
+    setup.innerHTML='<strong>Extensão neste computador</strong><p id="cepiCorrectionExtensionStatus" class="cepi-connection-status" role="status">Verificando a extensão…</p><div class="cepi-workspace-actions"><a id="cepiCorrectionInstall" class="btn secondary" hidden style="display:none" target="_blank" rel="noopener noreferrer">Instalar extensão</a><button id="cepiCorrectionConnect" class="btn secondary" type="button">Tentar conectar novamente</button></div>';
     $('cepiCorrectionExtensionSetup').replaceWith(setup);
     const install=$('cepiCorrectionInstall'), connect=$('cepiCorrectionConnect'), start=$('cepiCorrectionStart'), extensionStatus=$('cepiCorrectionExtensionStatus'), actionStatus=$('cepiCorrectionActionStatus'), classStatus=$('cepiCorrectionClassStatus'), recovery=$('cepiCorrectionRecovery');
     const showActionStatus=(value,state='error')=>{actionStatus.textContent=value||'';actionStatus.dataset.state=state;actionStatus.hidden=!value;};
@@ -808,22 +826,27 @@ document.addEventListener('DOMContentLoaded', () => {
         connect.textContent='Verificando…';
         extensionStatus.dataset.state='loading';
         extensionStatus.textContent='Conectando à sua conta do Carômetro…';
+        install.hidden=true;install.style.display='none';
         let result=null;
-        try{
-          result=typeof window.connectCarometroCorrectionExtension==='function'
-            ? await window.connectCarometroCorrectionExtension() : null;
-        }catch(error){result={ok:false,code:'CONNECTION_FAILED'};}
+        const [school,connection]=await Promise.all([
+          schoolExamStatus(),
+          typeof window.connectCarometroCorrectionExtension==='function'
+            ? window.connectCarometroCorrectionExtension().catch(()=>({ok:false,code:'CONNECTION_FAILED'}))
+            : Promise.resolve({ok:false,code:'SITE_CONNECTOR_UNAVAILABLE'})
+        ]);
+        result=connection;
         if(!start.isConnected||!ensureContext())return false;
+        if(school.unavailable){extensionStatus.dataset.state='error';extensionStatus.textContent='Não foi possível verificar a liberação da correção para esta escola. Tente novamente.';connect.disabled=false;return false;}
         const compatible=window.CepiCorrection.supportsExtension(result?.extensionVersion);
-        const active=result?.ok===true&&result.license?.examAccess?.active===true;
+        const active=school.enabled!==false&&result?.ok===true&&result.license?.examAccess?.active===true;
         extensionReady=active&&compatible;
-        install.hidden=extensionReady || (extensionResponded(result) && !active);
+        install.hidden=school.enabled===false || extensionReady || (extensionResponded(result) && !active);
         install.style.display=install.hidden?'none':'';
         install.textContent=active&&!compatible?'Atualizar extensão':'Instalar extensão';
         connect.hidden=extensionReady;
         connect.style.display=connect.hidden?'none':'';
         connect.textContent='Tentar conectar novamente';
-        const reason=examSuspensionMessage(result) || (result?.code==='SESSION_EXPIRED'
+        const reason=examSuspensionMessage(result,school) || (result?.code==='SESSION_EXPIRED'
           ? 'Sua sessão do Carômetro expirou. Entre novamente para conectar a extensão.'
           : result?.code==='INVALID_SESSION'
             ? 'A sessão do Carômetro precisa ser renovada. Recarregue a página e tente novamente.'

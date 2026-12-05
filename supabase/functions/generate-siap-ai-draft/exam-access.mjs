@@ -4,7 +4,7 @@ export async function examAccessForUser(admin, userId, now = Date.now()) {
   // Acesso incluído no Carômetro só vale para escolas liberadas pelo dono.
   // Verifica a assinatura e a configuração a cada pedido de correção.
   const {data:account,error:accountError}=await admin.from('platform_account_access').select('status').eq('user_id',userId).maybeSingle();
-  if (!accountError && account?.status==='active') {
+  if (!accountError) {
     const {data:members,error:memberError}=await admin.from('school_members').select('school_id').eq('user_id',userId).eq('status','active');
     if (!memberError && members?.length) {
       const ids=[...new Set(members.map(item=>item.school_id))];
@@ -19,8 +19,8 @@ export async function examAccessForUser(admin, userId, now = Date.now()) {
       // desligada evita usar a liberação de uma para consumir na outra.
       if (!schoolError && !subscriptionError && !settingsError && eligible.length) {
         const disabled = eligible.filter(item=>!settings?.some(setting=>setting.school_id===item.school_id && setting.enabled===true));
-        if (!disabled.length) return {active:true,expiresAt:null,status:'carometro'};
-        schoolDenial = disabled.some(item=>settings?.some(setting=>setting.school_id===item.school_id && setting.disabled_reason==='payment'))
+        if (!disabled.length && account?.status==='active') return {active:true,expiresAt:null,status:'carometro'};
+        if (disabled.length) schoolDenial = disabled.some(item=>settings?.some(setting=>setting.school_id===item.school_id && setting.disabled_reason==='payment'))
           ? 'school_suspended_payment' : 'school_disabled';
       }
     }

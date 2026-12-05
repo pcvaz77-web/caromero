@@ -96,7 +96,7 @@ export default {
         if (!access?.active) {
           if (extension && action === 'heartbeat' && uuid(id)) await env.EXAMS.get(env.EXAMS.idFromName(id)).fetch(new Request('https://internal/pause', {method:'POST',headers:{'X-Exam-Token':request.headers.get('X-Exam-Token')||''},body:JSON.stringify({paused:true})}));
           const error = access?.status === 'school_suspended_payment'
-            ? 'Sua extensão está OK. Porém, a correção de provas foi temporariamente cancelada por falta de pagamento da sua escola.'
+            ? 'A extensão respondeu, mas o serviço não autorizou o uso desse recurso por falta de pagamento da escola.'
             : access?.status === 'school_disabled'
               ? 'Sua extensão está OK. Porém, a correção de provas está temporariamente desativada para sua escola.'
               : 'Correção de Provas sem acesso ativo. Solicite a liberação ao proprietário do Carômetro.';

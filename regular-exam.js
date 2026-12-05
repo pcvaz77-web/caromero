@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', () => {
   install.target = '_blank';
   install.rel = 'noopener noreferrer';
   install.textContent = 'Instalar extensão';
+  install.hidden = true;
   modal.querySelector('.regular-exam-actions').prepend(install);
 
   const style = document.createElement('style');
@@ -78,6 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
   connect.onclick = async () => {
     connect.disabled = true;
     let extensionResponded = false;
+    install.hidden = true;
     status.dataset.state = '';
     status.textContent = 'Conectando a extensão à sua conta do Carômetro…';
     try {
@@ -88,7 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
         install.hidden = true;
         const reason = result.license?.examAccess?.status;
         throw new Error(reason === 'school_suspended_payment'
-          ? 'A extensão já está instalada e funcionando. A correção de provas foi temporariamente suspensa por falta de pagamento da escola.'
+          ? 'A extensão respondeu, mas o serviço não autorizou o uso desse recurso por falta de pagamento da escola.'
           : reason === 'school_disabled'
             ? 'A extensão já está instalada e funcionando. A correção de provas está temporariamente desativada para esta escola.'
             : 'A extensão respondeu, mas não confirmou o acesso à correção para esta conta. Confira a conta conectada.');
