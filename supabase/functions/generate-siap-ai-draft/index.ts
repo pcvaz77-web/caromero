@@ -352,6 +352,11 @@ Deno.serve(async (request) => {
       const access=await examAccessForUser(admin,userId);
       schoolAccess=access;
       if(access.active && ['carometro','granted','subscription'].includes(access.status)) return json(request,{ok:true,license:{examAccess:access},usageProof});
+      // The school denial is independent of a purchasable SIAP block. Return
+      // it before parsing the assessment name, which may use another label.
+      if (['school_suspended_payment','school_disabled'].includes(access.status)) {
+        return json(request,{ok:true,license:{examAccess:access},usageProof});
+      }
     }
     let block;
     try { block=examBlockKey((rawBody as Record<string,unknown>).block); }
