@@ -29,3 +29,8 @@ test('acesso legado já comprado continua válido',async()=>{
  const legacy={active:true,status:'credits',credits:1};
  assert.deepEqual(await examAccessForUser(adminFor({account:null,legacy}),'user-1'),legacy);
 });
+test('cliente externo conserva a concessão individual e o aviso genérico',async()=>{
+ const paid={active:true,status:'subscription',expiresAt:'2027-01-01T00:00:00Z'};
+ assert.deepEqual(await examAccessForUser(adminFor({account:null,member:null,legacy:paid}),'user-1'),paid);
+ assert.equal((await examAccessForUser(adminFor({account:null,member:null}),'user-1')).status,'not_granted');
+});
