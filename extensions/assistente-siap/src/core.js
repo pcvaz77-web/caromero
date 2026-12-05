@@ -11,6 +11,7 @@
   });
 
   const ROUTES = Object.freeze({
+    "/Default.aspx": "coordinator-home",
     "/LancamentoNotasModeloEdicao.aspx": "exam",
     "/LancamentoNotasModeloListagem.aspx": "exam",
     "/DiarioEscolarListagem.aspx": "diary",
@@ -23,10 +24,22 @@
     "/PlanejamentoProfessorPlanejamentoAulaEdicao.aspx": "planning-lesson",
     "/AcompanhamentoPlanejamentoProfessorListagem.aspx": "planning-overview",
     "/PlanoEducacionalIndividualizadoPEIProfessorListagem.aspx": "pei-list",
-    "/PlanoEducacionalIndividualizadoPEIProfessorEdicao.aspx": "pei-edit"
+    "/PlanoEducacionalIndividualizadoPEIProfessorEdicao.aspx": "pei-edit",
+    "/PlanejamentoProfessorEscolaListagem.aspx": "coordinator-planning-list",
+    "/PlanejamentoProfessorEscolaEdicao.aspx": "coordinator-planning",
+    "/DiarioEscolarAcompanhamentoListagem.aspx": "coordinator-diary",
+    "/PlanoEducacionalIndividualizadoPEIListagem.aspx": "coordinator-pei",
+    "/RelatorioPlanoEducacionalIndividualizadoPEI.aspx": "coordinator-pei-report",
+    "/RelatorioValidacaoAulasFrequencia.aspx": "coordinator-attendance-report",
+    "/RelatorioFrequenciaPorDisciplina.aspx": "coordinator-frequency-report",
+    "/RelatorioFechamentoDiario.aspx": "coordinator-diary-report",
+    "/RelatorioAcompanhamentoResultados.aspx": "coordinator-results-report"
   });
 
-  function pageType(pathname) {
+  function pageType(pathname, doc) {
+    if (pathname === "/PlanejamentoProfessorPlanejamentoAulaEdicao.aspx" &&
+      doc?.getElementById?.("cphFuncionalidade_cphCampos_chValidado") &&
+      doc?.getElementById?.("cphFuncionalidade_cphCampos_btnSalvarObservacoes")) return "coordinator-lesson";
     return ROUTES[pathname] || "unsupported";
   }
 
