@@ -305,8 +305,7 @@
     const license = model.license;
     if (!license) return "";
     const days = Math.max(0, Number(license.daysRemaining || 0));
-    const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap.html");
-    plansUrl.hash = `planos?email=${encodeURIComponent(model.accountEmail || "")}`;
+    const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap#planos");
     const salesButton = `<div class="cm-actions"><a class="cm-btn cm-primary cm-full" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">Ver planos</a></div>`;
     if (license.status === "grant_ended" || license.status === "expired") return `<section class="cm-card cm-license cm-license-expired"><h3>Licença expirada</h3><p>Sua licença expirou. Clique para continuar usando o Assistente SIAP.</p>${salesButton}</section>`;
     if (license.mode === "external") {
@@ -691,8 +690,7 @@
     if (model.page === 'exam') {
       const body = panel.querySelector('.cm-body');
       if (model.sessionRequired) {
-        const storeUrl = 'https://chromewebstore.google.com/detail/fgpjjlikinpcjpmmjehbgbfonnbfibnc';
-        body.innerHTML = `<section class="cm-card"><h3>Correção de Provas do Carômetro</h3><p>Use sua conta do Carômetro para conectar esta extensão. A correção é gratuita e independente da licença do Assistente SIAP.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a><a class="cm-btn cm-full" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar ou atualizar a extensão</a></section>`;
+        body.innerHTML = '<section class="cm-card cm-exam-connection-card"><h3>Correção de Provas do Carômetro</h3><p>A extensão já está instalada neste navegador. Conecte sua conta para verificar o acesso à correção de provas.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a></section>';
       } else {
         window.SiapExamPanel?.mount(body);
       }
@@ -710,9 +708,8 @@
       return;
     }
     if (model.sessionRequired) {
-      const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap.html");
-      plansUrl.hash = `planos?email=${encodeURIComponent(model.accountEmail || "")}`;
-      panel.querySelector('.cm-body').innerHTML = `${announcementCard()}<section class="cm-card"><h3>Entrar no Assistente</h3><form class="cm-login-form"><label>E-mail<input class="cm-login-email cm-input" type="email" autocomplete="email" required></label><button class="cm-btn cm-primary cm-full" type="submit">Entrar</button><p class="cm-login-message" role="status"></p></form><a class="cm-btn cm-full" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">Conhecer planos</a></section>`;
+      const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap#planos");
+      panel.querySelector('.cm-body').innerHTML = `${announcementCard()}<section class="cm-card"><h3>Entrar no Assistente</h3><form class="cm-login-form"><label>E-mail<input class="cm-login-email cm-input" type="email" autocomplete="email" required></label><button class="cm-btn cm-primary cm-full" type="submit">Entrar</button><p class="cm-login-message" role="status"></p></form><a class="cm-btn cm-full cm-sales-plans-link" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">Ver planos</a></section>`;
       const loginEmailInput=panel.querySelector('.cm-login-email');
       loginEmailInput.oninvalid=()=>loginEmailInput.setCustomValidity(loginEmailInput.validity.valueMissing?'Informe seu e-mail.':'E-mail inválido. Confira o endereço digitado.');
       loginEmailInput.oninput=()=>loginEmailInput.setCustomValidity('');

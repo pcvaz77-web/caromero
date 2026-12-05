@@ -88,7 +88,7 @@
     "storage"
   ],
   "update_url": "https://clients2.google.com/service/update2/crx",
-  "version": "0.28.143",
+  "version": "0.28.145",
   "web_accessible_resources": [
     {
       "matches": [
