@@ -64,6 +64,21 @@ test('API recusa origens estranhas antes de consultar sessão ou licença',async
   const result=await worker.fetch(new Request('https://example.test/api/create',{method:'POST',headers:{Origin:'https://evil.test'},body:'{}'}),{EXTENSION_ORIGINS:'chrome-extension://test'});
   assert.equal(result.status,403);
 });
+test('bloqueio escolar informa o motivo registrado sem sugerir falha da extensão',async()=>{
+  const original=globalThis.fetch;
+  try {
+    for(const status of ['school_suspended_payment','school_disabled']) {
+      globalThis.fetch=async()=>Response.json({ok:true,license:{examAccess:{active:false,status}}});
+      const result=await worker.fetch(new Request('https://correcao.test/api/create',{method:'POST',headers:{Origin:'chrome-extension://test'},body:JSON.stringify({context:'teste'})}),{
+        EXTENSION_ORIGINS:'chrome-extension://test',LICENSE_ENDPOINT:'https://license.test',PUBLISHABLE_KEY:'public-test'
+      });
+      assert.equal(result.status,403);
+      const body=await result.json();
+      assert.match(body.error,/extensão está OK/);
+      assert.match(body.error,status==='school_suspended_payment'?/falta de pagamento/:/desativada para sua escola/);
+    }
+  } finally {globalThis.fetch=original;}
+});
 test('IA recebe instrução de transcrever, sem gabarito, lista de alunos ou cálculo',async()=>{
   const original=globalThis.fetch;
   try {

@@ -77,19 +77,29 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   connect.onclick = async () => {
     connect.disabled = true;
+    let extensionResponded = false;
     status.dataset.state = '';
     status.textContent = 'Conectando a extensão à sua conta do Carômetro…';
     try {
       const result = await window.connectCarometroCorrectionExtension?.();
-      if (!result?.ok) throw new Error('A extensão não respondeu. Confira se está instalada e atualizada neste navegador.');
-      if (result.license?.examAccess?.active !== true) throw new Error('A extensão respondeu, mas não confirmou o acesso à correção para esta conta. Confira a conta conectada.');
+      extensionResponded = Boolean(result?.ok || result?.license || result?.extensionVersion);
+      if (!result?.ok && !result?.license) throw new Error('A extensão não respondeu. Confira se está instalada e atualizada neste navegador.');
+      if (result.license?.examAccess?.active !== true) {
+        install.hidden = true;
+        const reason = result.license?.examAccess?.status;
+        throw new Error(reason === 'school_suspended_payment'
+          ? 'A extensão já está instalada e funcionando. A correção de provas foi temporariamente suspensa por falta de pagamento da escola.'
+          : reason === 'school_disabled'
+            ? 'A extensão já está instalada e funcionando. A correção de provas está temporariamente desativada para esta escola.'
+            : 'A extensão respondeu, mas não confirmou o acesso à correção para esta conta. Confira a conta conectada.');
+      }
       install.hidden = true;
       status.dataset.state = 'ok';
       status.textContent = 'Extensão conectada à sua conta. Abra a avaliação na guia do SIAP e use “Correção de Provas” no painel da extensão.';
     } catch (error) {
-      install.hidden = false;
+      install.hidden = extensionResponded;
       status.dataset.state = 'error';
-      status.textContent = `${error.message || 'Não foi possível conectar a extensão.'} Se acabou de instalar, recarregue o Carômetro e clique em “Verificar e conectar extensão”.`;
+      status.textContent = error.message || 'Não foi possível conectar a extensão.';
     } finally {
       connect.disabled = false;
     }
@@ -116,7 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const page = document.createElement('section');
     page.className = 'platform-page';
     page.dataset.platformSection = 'regular-exam';
-    page.innerHTML = '<div class="platform-page-heading"><div><h3>Correção de provas</h3><p>Escolha quais escolas podem usar a correção incluída no Carômetro.</p></div></div><section class="platform-panel"><div class="platform-panel-head"><div><h4>Acesso por escola</h4><p>Desligar oculta o botão para a escola e interrompe novas correções incluídas no Carômetro. Se a mesma conta pertencer a várias escolas, todas precisam estar liberadas. Licenças individuais compradas ou concedidas são independentes.</p></div></div><div id="platformRegularExamSchools" class="platform-panel-body"></div></section>';
+    page.innerHTML = '<div class="platform-page-heading"><div><h3>Correção de provas</h3><p>Escolha quais escolas podem usar a correção incluída no Carômetro.</p></div></div><section class="platform-panel"><div class="platform-panel-head"><div><h4>Acesso por escola</h4><p>Antes de desligar, selecione o motivo. Falta de pagamento será informada aos usuários. Desligar oculta o botão e interrompe novas correções da escola; licenças individuais são independentes.</p></div></div><div id="platformRegularExamSchools" class="platform-panel-body"></div></section>';
     platformModal.querySelector('.platform-content')?.appendChild(page);
     ownerButton.onclick = async () => {
       platformModal.querySelectorAll('[data-platform-section]').forEach(section => section.classList.toggle('active', section === page));
@@ -134,13 +144,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const { data, error } = await db.rpc('platform_list_regular_exam_settings');
     if (error) { target.innerHTML = '<div class="error">Não foi possível carregar as configurações da correção de provas.</div>'; return; }
     const schools = (data || []).filter(item => item.school_status !== 'archived');
-    target.innerHTML = schools.length ? `<div class="cepi-owner-list">${schools.map(item => `<label class="cepi-owner-row"><span><b>${escapeHtml(item.school_name)}</b><small>${item.exam_enabled ? 'Correção liberada' : 'Correção não liberada'}</small></span><span class="platform-switch"><input type="checkbox" data-regular-exam-school="${escapeHtml(item.school_id)}" ${item.exam_enabled ? 'checked' : ''}><span></span></span></label>`).join('')}</div>` : '<div class="empty">Nenhuma escola ativa cadastrada.</div>';
+    target.innerHTML = schools.length ? `<div class="cepi-owner-list">${schools.map(item => `<div class="cepi-owner-row"><span><b>${escapeHtml(item.school_name)}</b><small>${item.exam_enabled ? 'Correção liberada' : item.disabled_reason === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada'}</small></span><label>Motivo ao desligar <select data-regular-exam-reason="${escapeHtml(item.school_id)}"><option value="payment" ${item.disabled_reason === 'payment' ? 'selected' : ''}>Falta de pagamento</option><option value="other" ${item.disabled_reason === 'other' ? 'selected' : ''}>Outro motivo</option></select></label><label class="platform-switch"><input type="checkbox" data-regular-exam-school="${escapeHtml(item.school_id)}" ${item.exam_enabled ? 'checked' : ''} aria-label="Liberar correção de provas para ${escapeHtml(item.school_name)}"><span></span></label></div>`).join('')}</div>` : '<div class="empty">Nenhuma escola ativa cadastrada.</div>';
     target.querySelectorAll('[data-regular-exam-school]').forEach(input => input.onchange = async () => {
       input.disabled = true;
-      const { error:saveError } = await db.rpc('platform_set_regular_exam_enabled', { p_school_id:input.dataset.regularExamSchool, p_enabled:input.checked });
+      const reason = target.querySelector(`[data-regular-exam-reason="${input.dataset.regularExamSchool}"]`).value;
+      const { error:saveError } = await db.rpc('platform_set_regular_exam_access', { p_school_id:input.dataset.regularExamSchool, p_enabled:input.checked, p_reason:input.checked ? null : reason });
       input.disabled = false;
       if (saveError) { input.checked = !input.checked; toast(saveError.message); return; }
-      input.closest('.cepi-owner-row').querySelector('small').textContent = input.checked ? 'Correção liberada' : 'Correção não liberada';
+      input.closest('.cepi-owner-row').querySelector('small').textContent = input.checked ? 'Correção liberada' : reason === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada';
       toast(input.checked ? 'Correção de provas liberada para a escola.' : 'Correção de provas desativada para a escola.');
       document.dispatchEvent(new CustomEvent('carometro:regular-exam-settings-changed'));
     });

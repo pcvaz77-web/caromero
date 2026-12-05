@@ -2,6 +2,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const home = document.getElementById('cepiHome');
   if (!home || document.getElementById('cepiWorkspace')) return;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[character]));
+  const examSuspensionMessage = result => result?.license?.examAccess?.status === 'school_suspended_payment'
+    ? 'A extensão já está instalada e funcionando. A correção de provas foi temporariamente suspensa por falta de pagamento da escola.'
+    : result?.license?.examAccess?.status === 'school_disabled'
+      ? 'A extensão já está instalada e funcionando. A correção de provas está temporariamente desativada para esta escola.'
+      : '';
+  const extensionResponded = result => result?.ok === true || !!result?.license || !!result?.extensionVersion || result?.code === 'persistent_session_not_allowed';
   const year = new Date().getFullYear();
   const kinds = { bloco:'Prova de Bloco', bimestral:'Prova Bimestral', simulado:'Simulado', eletiva:'Eletivas', clube:'Clubes', oficina:'Oficinas' };
   const cards = [
@@ -364,8 +370,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const active=result?.ok===true&&result.license?.examAccess?.active===true;
       const ready=active&&window.CepiCorrection.supportsExtension(result.extensionVersion);
       status.dataset.state=ready?'success':'error';
-      status.textContent=ready?'✓ Extensão instalada e conectada. Escolha uma prova com questões completas abaixo.':active?'Atualize a extensão pela loja e recarregue o Carômetro.':result?.ok===true?'A extensão respondeu, mas esta conta não teve o acesso à correção confirmado.':result?.code==='SITE_CONNECTOR_UNAVAILABLE'?'O Carômetro não carregou a integração com a extensão. Recarregue esta página.':result?.code==='SESSION_EXPIRED'||result?.code==='INVALID_SESSION'?'A sessão do Carômetro expirou. Entre novamente e tente conectar.':result?.code==='LICENSE_CONNECTION_FAILED'||result?.code==='LICENSE_REQUEST_FAILED'?'A extensão respondeu, mas não conseguiu validar o acesso. Tente novamente em instantes.':result?.code==='persistent_session_not_allowed'?'A extensão respondeu, mas o serviço não autorizou esta conta para a correção. Confira a conta conectada.':'A extensão não respondeu neste navegador. Recarregue a extensão local e depois esta página.';
-      install.hidden=ready;install.style.display=ready?'none':'';button.hidden=ready;button.style.display=ready?'none':'';button.disabled=false;
+      status.textContent=ready?'✓ Extensão instalada e conectada. Escolha uma prova com questões completas abaixo.':active?'Atualize a extensão pela loja e recarregue o Carômetro.':examSuspensionMessage(result)|| (result?.ok===true?'A extensão respondeu, mas esta conta não teve o acesso à correção confirmado.':result?.code==='SITE_CONNECTOR_UNAVAILABLE'?'O Carômetro não carregou a integração com a extensão. Recarregue esta página.':result?.code==='SESSION_EXPIRED'||result?.code==='INVALID_SESSION'?'A sessão do Carômetro expirou. Entre novamente e tente conectar.':result?.code==='LICENSE_CONNECTION_FAILED'||result?.code==='LICENSE_REQUEST_FAILED'?'A extensão respondeu, mas não conseguiu validar o acesso. Tente novamente em instantes.':result?.code==='persistent_session_not_allowed'?'A extensão respondeu, mas o serviço não autorizou esta conta para a correção. Confira a conta conectada.':'A extensão não respondeu neste navegador. Recarregue a extensão local e depois esta página.');
+      install.hidden=ready || (extensionResponded(result) && !active);install.style.display=install.hidden?'none':'';button.hidden=ready;button.style.display=ready?'none':'';button.disabled=false;
       if(active&&!ready)install.textContent='Atualizar extensão';
     };
     $('cepiHubConnect').onclick=verifyHubExtension;
@@ -811,13 +817,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const compatible=window.CepiCorrection.supportsExtension(result?.extensionVersion);
         const active=result?.ok===true&&result.license?.examAccess?.active===true;
         extensionReady=active&&compatible;
-        install.hidden=extensionReady;
+        install.hidden=extensionReady || (extensionResponded(result) && !active);
         install.style.display=install.hidden?'none':'';
         install.textContent=active&&!compatible?'Atualizar extensão':'Instalar extensão';
         connect.hidden=extensionReady;
         connect.style.display=connect.hidden?'none':'';
         connect.textContent='Tentar conectar novamente';
-        const reason=result?.code==='SESSION_EXPIRED'
+        const reason=examSuspensionMessage(result) || (result?.code==='SESSION_EXPIRED'
           ? 'Sua sessão do Carômetro expirou. Entre novamente para conectar a extensão.'
           : result?.code==='INVALID_SESSION'
             ? 'A sessão do Carômetro precisa ser renovada. Recarregue a página e tente novamente.'
@@ -825,7 +831,7 @@ document.addEventListener('DOMContentLoaded', () => {
               ? 'Não foi possível validar o acesso à correção. Tente novamente em instantes.'
               : result?.ok===true
                 ? 'A extensão respondeu, mas o acesso à correção não foi confirmado para esta conta.'
-                : 'A extensão não respondeu neste navegador. Confira se está instalada e ativada, recarregue o Carômetro e tente novamente.';
+                : 'A extensão não respondeu neste navegador. Confira se está instalada e ativada, recarregue o Carômetro e tente novamente.');
         extensionStatus.dataset.state=extensionReady?'success':'error';
         extensionStatus.textContent=extensionReady
           ? '✓ Extensão instalada e conectada neste computador. Selecione uma turma ativa e gere o QR Code abaixo.'

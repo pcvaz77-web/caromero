@@ -347,8 +347,10 @@ Deno.serve(async (request) => {
   const usageProof = usageSession && usageIssuerKey && request.headers.get('X-Exam-Usage-Issuer') === usageIssuerKey
     ? await createExamUsageProof(userId,usageSession,serviceRoleKey) : null
   if (['exam_preview','exam_bind','exam_check','exam_finish'].includes(String(accessAction))) {
+    let schoolAccess;
     if(accessAction!=='exam_finish') {
       const access=await examAccessForUser(admin,userId);
+      schoolAccess=access;
       if(access.active && ['carometro','granted','subscription'].includes(access.status)) return json(request,{ok:true,license:{examAccess:access},usageProof});
     }
     let block;
@@ -356,7 +358,8 @@ Deno.serve(async (request) => {
     catch { return json(request,{ok:false,code:'invalid_exam_block'},400); }
     const {data,error}=await admin.rpc('siap_exam_commerce_access',{p_user:userId,p_block:block,p_operation:String(accessAction).slice(5)});
     if(error) return json(request,{ok:false,code:'exam_access_failed'},503);
-    return json(request,{ok:true,license:{examAccess:data},usageProof});
+    const examAccess = !data?.active && ['school_suspended_payment','school_disabled'].includes(schoolAccess?.status ?? '') ? schoolAccess : data;
+    return json(request,{ok:true,license:{examAccess},usageProof});
   }
   // Device sessions use a separate resolver; include the paid bundle there too.
   if (deviceToken) {
