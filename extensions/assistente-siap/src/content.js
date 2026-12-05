@@ -691,8 +691,7 @@
     if (model.page === 'exam') {
       const body = panel.querySelector('.cm-body');
       if (model.sessionRequired) {
-        const storeUrl = 'https://chromewebstore.google.com/detail/fgpjjlikinpcjpmmjehbgbfonnbfibnc';
-        body.innerHTML = `<section class="cm-card"><h3>Correção de Provas do Carômetro</h3><p>Use sua conta do Carômetro para conectar esta extensão. A correção é gratuita e independente da licença do Assistente SIAP.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a><a class="cm-btn cm-full" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar ou atualizar a extensão</a></section>`;
+        body.innerHTML = '<section class="cm-card"><h3>Correção de Provas do Carômetro</h3><p>A extensão já está instalada neste navegador. Conecte sua conta para verificar o acesso à correção de provas.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a></section>';
       } else {
         window.SiapExamPanel?.mount(body);
       }
