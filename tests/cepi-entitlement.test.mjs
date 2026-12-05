@@ -15,6 +15,8 @@ test('escola suspensa ou assinatura vencida não liberam nova sessão',async()=>
 test('escola sem liberação do proprietário não recebe correção incluída',async()=>{
  assert.equal((await examAccessForUser(adminFor({examEnabled:false}),'user-1')).status,'school_disabled');
  assert.equal((await examAccessForUser(adminFor({examEnabled:false,reason:'payment'}),'user-1')).status,'school_suspended_payment');
+ assert.equal((await examAccessForUser(adminFor({subscription:'suspended',examEnabled:false,reason:'payment'}),'user-1')).status,'school_suspended_payment');
+ assert.equal((await examAccessForUser(adminFor({expires:'2020-01-01T00:00:00Z',examEnabled:false,reason:'payment'}),'user-1')).status,'school_suspended_payment');
  assert.equal((await examAccessForUser(adminFor({account:null,examEnabled:false,reason:'payment'}),'user-1')).status,'school_suspended_payment');
  assert.equal((await examAccessForUser(adminFor({examEnabled:false,reason:'other'}),'user-1')).status,'school_disabled');
  const paid={active:true,status:'subscription',expiresAt:'2027-01-01T00:00:00Z'};

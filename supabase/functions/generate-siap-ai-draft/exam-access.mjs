@@ -13,6 +13,11 @@ export async function examAccessForUser(admin, userId, now = Date.now()) {
         admin.from('school_subscriptions').select('school_id,grant_expires_at').in('school_id',ids).eq('status','active'),
         admin.from('school_regular_exam_settings').select('school_id,enabled,disabled_reason').in('school_id',ids)
       ]);
+      // Preserve the school-specific denial reason even when its subscription
+      // has expired, so the extension receives the same message as Meu CEPI.
+      if (!settingsError && settings?.some(setting=>setting.enabled===false && setting.disabled_reason==='payment')) {
+        schoolDenial='school_suspended_payment';
+      }
       const eligible = subscriptions?.filter(item=>schools?.some(school=>school.id===item.school_id) && (!item.grant_expires_at || Date.parse(item.grant_expires_at)>now)) || [];
       // A extensão atual não informa qual escola está aberta no SIAP. Em
       // contas multiescola, bloquear se qualquer escola elegível estiver
@@ -20,8 +25,7 @@ export async function examAccessForUser(admin, userId, now = Date.now()) {
       if (!schoolError && !subscriptionError && !settingsError && eligible.length) {
         const disabled = eligible.filter(item=>!settings?.some(setting=>setting.school_id===item.school_id && setting.enabled===true));
         if (!disabled.length && account?.status==='active') return {active:true,expiresAt:null,status:'carometro'};
-        if (disabled.length) schoolDenial = disabled.some(item=>settings?.some(setting=>setting.school_id===item.school_id && setting.disabled_reason==='payment'))
-          ? 'school_suspended_payment' : 'school_disabled';
+        if (disabled.length) schoolDenial = schoolDenial || 'school_disabled';
       }
     }
   }
