@@ -74,8 +74,9 @@ test('bloqueio escolar informa o motivo registrado sem sugerir falha da extensã
       });
       assert.equal(result.status,403);
       const body=await result.json();
-      assert.match(body.error,/extensão está OK/);
-      assert.match(body.error,status==='school_suspended_payment'?/falta de pagamento/:/desativada para sua escola/);
+      assert.match(body.error,status==='school_suspended_payment'
+        ? /A extensão respondeu, mas o serviço não autorizou o uso desse recurso por falta de pagamento da escola\./
+        : /desativada para sua escola/);
     }
   } finally {globalThis.fetch=original;}
 });
