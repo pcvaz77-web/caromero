@@ -1,5 +1,6 @@
 importScripts("exam-config.js", "exam-worker.js");
 const AI_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/generate-siap-ai-draft";
+const COORDINATOR_REVIEW_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/review-siap-coordinator";
 const SUPABASE_ANON_KEY = "sb_publishable_i9jmKG8G71dlwz_K-Eg3sA_StMOS1Jn";
 const ACTIVITY_SETTING_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/platform_settings?select=show_activity_site&id=eq.true";
 const SIAP_ANNOUNCEMENT_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/siap_assistant_announcement?select=title,message_body,media_type,media_url,link_label,link_url,theme_key,theme_color,theme_text_color,theme_image_url,notice_color,notice_text_color,notice_button_color,updated_at&active=eq.true&limit=1";
@@ -10,10 +11,10 @@ let pendingRevocationPromise = null;
 const aiRequests = new Map();
 const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 
-async function callAssistantApi(session, payload, signal, requestId) {
+async function callAssistantApi(session, payload, signal, requestId, endpoint = AI_ENDPOINT) {
   const accessToken = typeof session === "string" ? session : session?.accessToken;
   const deviceToken = typeof session === "object" ? session?.deviceToken : "";
-  const response = await fetch(AI_ENDPOINT, {
+  const response = await fetch(endpoint, {
     method:"POST",
     headers:{
       "Authorization":`Bearer ${accessToken || SUPABASE_ANON_KEY}`,
@@ -290,7 +291,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     return;
   }
 
-  if (message?.type === "ASSISTENTE_SIAP_AI_DRAFT") {
+  if (["ASSISTENTE_SIAP_AI_DRAFT", "ASSISTENTE_SIAP_COORDINATOR_REVIEW"].includes(message?.type)) {
     const requestId = typeof message.requestId === "string" && /^[a-zA-Z0-9_-]{8,80}$/.test(message.requestId)
       ? message.requestId : globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     let replied = false;
@@ -315,7 +316,8 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       let response, data;
       const timeout = setTimeout(() => request.controller.abort(), 57000);
       try {
-        ({ response, data } = await callAssistantApi(session, message.payload || {}, request.controller.signal, requestId));
+        ({ response, data } = await callAssistantApi(session, message.payload || {}, request.controller.signal, requestId,
+          message.type === "ASSISTENTE_SIAP_COORDINATOR_REVIEW" ? COORDINATOR_REVIEW_ENDPOINT : AI_ENDPOINT));
       } catch (error) {
         const cancelled = request.cancelled;
         reply({ ok:false, code:cancelled ? "AI_REQUEST_CANCELLED" : request.controller.signal.aborted ? "AI_REQUEST_TIMEOUT" : "AI_CONNECTION_FAILED",
@@ -352,7 +354,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (data?.license) {
         try { await broadcastLicense(data.license); } catch {}
       }
-      reply({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], license:data.license || null, durationMs:data.durationMs || null });
+      reply({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], reviews:Array.isArray(data.reviews) ? data.reviews : [], license:data.license || null, durationMs:data.durationMs || null });
     })().catch(() => reply({ ok:false, code:"AI_CONNECTION_FAILED", message:"Ocorreu um erro inesperado na extensão. Tente gerar a prévia novamente." }))
       .finally(() => { if (aiRequests.get(requestId) === request) aiRequests.delete(requestId); });
     return true;

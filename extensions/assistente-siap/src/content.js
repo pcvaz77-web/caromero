@@ -6,7 +6,19 @@
   const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
   const SUPPORT_MATERIALS = ["Revisa Goiás", "Ser Goiás/Desafio Crescer", "Goiás TEC", "Goiás English", "Conectando Palavras/Letrus", "Redação Nota 1000", "Outros", "Nenhum material de apoio utilizado"];
   const MAX_SAVE_ATTEMPTS = 5;
-  const initialPageType = window.AssistenteSiapCore?.pageType(location.pathname) || "unsupported";
+  // O SIAP abre o diário imprimível em outra guia a partir da listagem da coordenação.
+  // Esta guia é apenas o documento consultado; o painel de conferência fica na listagem.
+  const coordinatorDiaryPrint = location.pathname === "/NotasModeloEdicao.aspx" &&
+    new URLSearchParams(location.search).get("rel") === "true" &&
+    (new URL(document.referrer || location.href).pathname === "/DiarioEscolarAcompanhamentoListagem.aspx" ||
+      sessionStorage.getItem("assistenteSiapCoordinatorDiaryPrint") === "1");
+  if (coordinatorDiaryPrint) {
+    sessionStorage.setItem("assistenteSiapCoordinatorDiaryPrint", "1");
+    return;
+  }
+  const routePageType = window.AssistenteSiapCore?.pageType(location.pathname, document) || "unsupported";
+  const initialPageType = routePageType === "coordinator-home" && !document.querySelector('a[href*="PlanejamentoProfessorEscolaListagem.aspx"]')
+    ? "unsupported" : routePageType;
   if (initialPageType === "unsupported") {
     installNavigationBridge();
     return;
@@ -429,35 +441,10 @@
   function applyPlanningDockLayout() {
     if (!panel) return;
     const pageType = Core.pageType(location.pathname);
-    const overlay = pageType === "planning-lesson";
-    if (overlay && !panel.classList.contains("cm-planning-overlay")) {
-      for (const property of ["left", "top", "right", "bottom"]) panel.style?.removeProperty(property);
-    }
+    const overlay = pageType !== "planning-overview";
     panel.classList.toggle("cm-planning-overlay", overlay);
-    const siapPage = pageType !== "unsupported" && pageType !== "planning-overview" && !overlay;
-    const main = siapPage && !panel.hidden && !planningDockDetached
-      ? document.querySelector("#FormularioPrincipal > .sis") || document.getElementById("FormularioPrincipal") : null;
-    const dock = Boolean(main);
-    panel.classList.toggle("cm-planning-docked", dock);
-    if (!main) return restorePlanningDockTarget();
-    if (planningDockTarget !== main) {
-      restorePlanningDockTarget();
-      planningDockTarget = main;
-      planningDockOriginal = Object.fromEntries(["width", "margin-left", "margin-right", "zoom", "overflow-x"].map((property) => [property, {
-        value: main.style.getPropertyValue(property), priority: main.style.getPropertyPriority(property)
-      }]));
-      planningDockNaturalWidth = Math.max(1014, main.scrollWidth);
-    }
-    planningDockNaturalWidth = Math.max(planningDockNaturalWidth, main.scrollWidth);
-    const available = Math.max(1, panel.getBoundingClientRect().left - 20);
-    const scale = Math.min(1, available / planningDockNaturalWidth);
-    for (const [property, value] of Object.entries({
-      width:`${planningDockNaturalWidth}px`, "margin-left":"8px", "margin-right":"0", zoom:String(scale)
-    })) {
-      if (main.style.getPropertyValue(property) !== value) main.style.setProperty(property, value);
-    }
-    const overflow = main.scrollWidth > main.clientWidth + 2 ? "auto" : "visible";
-    if (main.style.getPropertyValue("overflow-x") !== overflow) main.style.setProperty("overflow-x", overflow);
+    panel.classList.remove("cm-planning-docked");
+    restorePlanningDockTarget();
   }
 
   function detachPlanningDock() {
@@ -505,7 +492,7 @@
   }
 
   function analyze() {
-    model.page = Core.pageType(location.pathname);
+    model.page = Core.pageType(location.pathname, document);
     model.context = readContext();
     if (model.page === "planning-overview") capturePlanningOverviewSlots();
     model.days = model.page === "planning-calendar"
@@ -642,6 +629,8 @@
     const saved = model.days.filter((day) => day.state === "saved");
     const supported = ["diary", "content", "attendance", "planning-list", "planning-calendar", "planning-lesson", "planning-overview", "pei-list", "pei-edit"].includes(model.page);
     const pageNames = { exam: "Correção de Provas", diary: "Diário do Professor", content: "Conteúdo", attendance: "Frequência", grades: "Notas", remote: "Acesso Remoto", "planning-list": "Planejamentos", "planning-calendar": "Calendário de planejamento", "planning-lesson": "Planejamento da aula", "planning-overview": "Planejamento rápido", "pei-list": "PEI · Etapa 2", "pei-edit": "PEI · Edição", unsupported: "Página não reconhecida" };
+    const coordinatorPage = !!window.SiapCoordinatorDom?.PAGES[model.page];
+    panel.setAttribute("aria-label", coordinatorPage ? "Assistente SIAP da Coordenação" : "Assistente SIAP do Professor");
 
     if (!panel.querySelector(".cm-body")) {
       panel.innerHTML = `<header class="cm-head">
@@ -658,9 +647,9 @@
     applyAnnouncementTheme();
     applyHeaderCampaign();
     const productTitle = panel.querySelector('.cm-title h2');
-    if (productTitle) productTitle.textContent = model.page === 'exam' ? 'Carômetro' : 'Assistente SIAP';
+    if (productTitle) productTitle.textContent = model.page === 'exam' || (model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)) ? 'Carômetro' : 'Assistente SIAP';
     const pageLabel = panel.querySelector(".cm-title p");
-    if (pageLabel) pageLabel.textContent = model.page === "exam" ? "Correção de Provas" : `Professor · ${pageNames[model.page]}`;
+    if (pageLabel) pageLabel.textContent = coordinatorPage ? `Coordenação · ${window.SiapCoordinatorDom.PAGES[model.page]}` : model.page === "exam" ? "Correção de Provas" : model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname) ? 'Correção de Redação' : `Professor · ${pageNames[model.page]}`;
     const accessSummary = panel.querySelector('.cm-access-summary');
     if (accessSummary) {
       accessSummary.textContent = licenseHeaderLabel();
@@ -683,8 +672,9 @@
       accountToggle.classList.toggle('cm-sign-out', connected);
       accountToggle.onclick = async () => {
         if (connected) {
-          if (model.busy || window.SiapExamPanel?.isBusy?.()) { accountToggle.title='Aguarde a operação terminar para sair.'; return; }
+          if (model.busy || window.SiapExamPanel?.isBusy?.() || window.SiapEssayPanel?.isBusy?.()) { accountToggle.title='Aguarde a operação terminar para sair.'; return; }
           window.SiapExamPanel?.resetAccount?.();
+          window.SiapEssayPanel?.resetAccount?.();
           accountToggle.disabled = true;
           const result = await chrome.runtime.sendMessage({type:'ASSISTENTE_SIAP_SIGN_OUT'}).catch(() => null);
           if (!result?.ok) { accountToggle.disabled = false; return; }
@@ -705,6 +695,16 @@
         body.innerHTML = `<section class="cm-card"><h3>Correção de Provas do Carômetro</h3><p>Use sua conta do Carômetro para conectar esta extensão. A correção é gratuita e independente da licença do Assistente SIAP.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a><a class="cm-btn cm-full" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar ou atualizar a extensão</a></section>`;
       } else {
         window.SiapExamPanel?.mount(body);
+      }
+      updateOperationStatus();
+      return;
+    }
+    if (model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)) {
+      const body = panel.querySelector('.cm-body');
+      if (model.sessionRequired) {
+        body.innerHTML = '<section class="cm-card"><h3>Correção de redação</h3><p>Conecte esta extensão à sua conta do Carômetro para gerar o QR Code da turma.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a></section>';
+      } else {
+        window.SiapEssayPanel?.mount(body);
       }
       updateOperationStatus();
       return;
@@ -731,6 +731,11 @@
     }
     if (model.license && model.license.active !== true && !finishingAuthorizedFreeWork()) {
       panel.querySelector(".cm-body").innerHTML = `${announcementCard()}${licenseCard()}${logCard()}`;
+      updateOperationStatus();
+      return;
+    }
+    if (coordinatorPage) {
+      window.SiapCoordinatorPanel?.mount(panel.querySelector('.cm-body'), model.page);
       updateOperationStatus();
       return;
     }
@@ -2743,7 +2748,7 @@
     if (batch.mode === "lesson-sequence") return resumeLessonSequence(batch);
     // O SIAP pode trocar de tela por postback antes de o observador atualizar o modelo.
     // Leia a página real novamente antes de criar a assinatura persistida do fluxo.
-    model.page = Core.pageType(location.pathname);
+    model.page = Core.pageType(location.pathname, document);
     model.context = readContext();
     if (model.page === "planning-overview") {
       const select = document.getElementById("cphFuncionalidade_ddlPeriodoReconhecer");
@@ -3099,7 +3104,7 @@
   }
 
   function startPlanningFlow(mode = "local") {
-    model.page = Core.pageType(location.pathname);
+    model.page = Core.pageType(location.pathname, document);
     model.context = readContext();
     if (!getPlanningBatch()) sessionStorage.removeItem("assistenteSiapAutoSaveReplicate");
     if (mode === "ai") {
@@ -4416,7 +4421,7 @@
       model.license = message.license || null;
       if (message.license && 'accountEmail' in message.license) model.accountEmail = message.license.accountEmail;
       model.sessionRequired = !message.license;
-      if (!message.license) { model.accountEmail = null; window.SiapExamPanel?.resetAccount?.(); }
+      if (!message.license) { model.accountEmail = null; window.SiapExamPanel?.resetAccount?.(); window.SiapEssayPanel?.resetAccount?.(); }
       if (model.license?.active !== true && !finishingAuthorizedFreeWork()) lockAssistantAfterExpiry();
       render();
       refreshActivitySiteStatus();
