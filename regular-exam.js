@@ -144,16 +144,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const { data, error } = await db.rpc('platform_list_regular_exam_settings');
     if (error) { target.innerHTML = '<div class="error">Não foi possível carregar as configurações da correção de provas.</div>'; return; }
     const schools = (data || []).filter(item => item.school_status !== 'archived');
-    target.innerHTML = schools.length ? `<div class="cepi-owner-list">${schools.map(item => `<div class="cepi-owner-row"><span><b>${escapeHtml(item.school_name)}</b><small>${item.exam_enabled ? 'Correção liberada' : item.disabled_reason === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada'}</small></span><label>Motivo ao desligar <select data-regular-exam-reason="${escapeHtml(item.school_id)}"><option value="payment" ${item.disabled_reason === 'payment' ? 'selected' : ''}>Falta de pagamento</option><option value="other" ${item.disabled_reason === 'other' ? 'selected' : ''}>Outro motivo</option></select></label><label class="platform-switch"><input type="checkbox" data-regular-exam-school="${escapeHtml(item.school_id)}" ${item.exam_enabled ? 'checked' : ''} aria-label="Liberar correção de provas para ${escapeHtml(item.school_name)}"><span></span></label></div>`).join('')}</div>` : '<div class="empty">Nenhuma escola ativa cadastrada.</div>';
+    target.innerHTML = schools.length ? `<div class="cepi-owner-list">${schools.map(item => `<div class="cepi-owner-row"><span><b>${escapeHtml(item.school_name)}</b><small>${item.exam_enabled ? 'Correção liberada' : item.disabled_reason === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada'}</small></span><label>Motivo ao desligar <select data-regular-exam-reason="${escapeHtml(item.school_id)}" data-saved-reason="${escapeHtml(item.disabled_reason || '')}"><option value="" ${!item.exam_enabled && !item.disabled_reason ? 'selected' : ''}>Selecione o motivo</option><option value="payment" ${item.exam_enabled || item.disabled_reason === 'payment' ? 'selected' : ''}>Falta de pagamento</option><option value="other" ${item.disabled_reason === 'other' ? 'selected' : ''}>Outro motivo</option></select></label><label class="platform-switch"><input type="checkbox" data-regular-exam-school="${escapeHtml(item.school_id)}" ${item.exam_enabled ? 'checked' : ''} aria-label="Liberar correção de provas para ${escapeHtml(item.school_name)}"><span></span></label></div>`).join('')}</div>` : '<div class="empty">Nenhuma escola ativa cadastrada.</div>';
     target.querySelectorAll('[data-regular-exam-school]').forEach(input => input.onchange = async () => {
-      input.disabled = true;
       const reason = target.querySelector(`[data-regular-exam-reason="${input.dataset.regularExamSchool}"]`).value;
+      if (!input.checked && !reason) { input.checked = true; toast('Selecione o motivo antes de desligar a correção.'); return; }
+      input.disabled = true;
       const { error:saveError } = await db.rpc('platform_set_regular_exam_access', { p_school_id:input.dataset.regularExamSchool, p_enabled:input.checked, p_reason:input.checked ? null : reason });
       input.disabled = false;
       if (saveError) { input.checked = !input.checked; toast(saveError.message); return; }
       input.closest('.cepi-owner-row').querySelector('small').textContent = input.checked ? 'Correção liberada' : reason === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada';
+      target.querySelector(`[data-regular-exam-reason="${input.dataset.regularExamSchool}"]`).dataset.savedReason = input.checked ? '' : reason;
       toast(input.checked ? 'Correção de provas liberada para a escola.' : 'Correção de provas desativada para a escola.');
       document.dispatchEvent(new CustomEvent('carometro:regular-exam-settings-changed'));
+    });
+    target.querySelectorAll('[data-regular-exam-reason]').forEach(select => select.onchange = async () => {
+      const input = target.querySelector(`[data-regular-exam-school="${select.dataset.regularExamReason}"]`);
+      if (input.checked || !select.value) return;
+      select.disabled = true;
+      const { error:saveError } = await db.rpc('platform_set_regular_exam_access', { p_school_id:select.dataset.regularExamReason, p_enabled:false, p_reason:select.value });
+      select.disabled = false;
+      if (saveError) { select.value = select.dataset.savedReason; toast(saveError.message); return; }
+      select.dataset.savedReason = select.value;
+      select.closest('.cepi-owner-row').querySelector('small').textContent = select.value === 'payment' ? 'Suspensa por falta de pagamento' : 'Correção não liberada';
+      toast('Motivo da suspensão atualizado para a escola.');
     });
   }
   const ownerObserver = new MutationObserver(() => {
