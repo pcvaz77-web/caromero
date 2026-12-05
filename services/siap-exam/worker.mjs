@@ -35,7 +35,8 @@ async function license(request, env, action='license_status', block, usageSessio
   });
   const result = await response.json();
   if(action==='exam_finish') { if(!response.ok||!result.ok||result.license?.examAccess?.status!=='finished') throw new Error('Falha ao finalizar'); return result.license.examAccess; }
-  return response.ok && result.ok && result.license?.examAccess?.active === true ? {...result.license.examAccess,usageProof:result.usageProof||null} : null;
+  return response.ok && result.ok && result.license?.examAccess
+    ? {...result.license.examAccess,usageProof:result.usageProof||null} : null;
 }
 async function reportExamUsage(env, state, item, usage) {
   if (!state.usageProof || !state.usageOrigin || !usage?.requestId) return;
@@ -92,9 +93,14 @@ export default {
         if(action==='heartbeat') body.accessMode=access?.status;
         if(action==='heartbeat') body.activated=!!roomStatus?.scanRequested && access?.active===true && access.status!=='pending_scan';
         if (access?.status==='credits' && !block) access=null;
-        if (!access) {
+        if (!access?.active) {
           if (extension && action === 'heartbeat' && uuid(id)) await env.EXAMS.get(env.EXAMS.idFromName(id)).fetch(new Request('https://internal/pause', {method:'POST',headers:{'X-Exam-Token':request.headers.get('X-Exam-Token')||''},body:JSON.stringify({paused:true})}));
-          return new Response(JSON.stringify({ error: 'Correção de Provas sem acesso ativo. Solicite a liberação ao proprietário do Carômetro.' }), { status: 403, headers: { ...cors, 'Content-Type': 'application/json' } });
+          const error = access?.status === 'school_suspended_payment'
+            ? 'Sua extensão está OK. Porém, a correção de provas foi temporariamente cancelada por falta de pagamento da sua escola.'
+            : access?.status === 'school_disabled'
+              ? 'Sua extensão está OK. Porém, a correção de provas está temporariamente desativada para sua escola.'
+              : 'Correção de Provas sem acesso ativo. Solicite a liberação ao proprietário do Carômetro.';
+          return new Response(JSON.stringify({ error }), { status: 403, headers: { ...cors, 'Content-Type': 'application/json' } });
         }
       }
       if (action === 'create') {

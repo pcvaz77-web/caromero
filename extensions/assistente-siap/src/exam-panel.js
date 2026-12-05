@@ -31,7 +31,7 @@
   function matches(now) { if (remote?.mobileWorkflow || state?.mobileWorkflow) return !!state && now.mode === 'entry' && now.signature === state.signature; return state && (now.signature === state.signature || (now.mode === 'selection' && now.scope === state.scope && (!state.queue || state.queue.phase === 'done'))); }
   function canAdopt(now) { if (remote?.mobileWorkflow || state?.mobileWorkflow) return false; return state && now.mode === 'entry' && (now.base === state.base || (state.awaitingEvaluation && now.scope === state.scope)); }
   function assertContext() { const now = current(); if (!matches(now)) throw new Error('A turma ou avaliação mudou. Confira o contexto antes de continuar.'); return now; }
-  function notify(text) { message = text; host?.querySelectorAll('[data-exam-message]').forEach(el => { el.textContent = text; }); }
+  function notify(text) { message = text; host?.querySelectorAll('[data-exam-message]').forEach(el => { el.textContent = text; el.dataset.state = text.startsWith('Sua extensão está OK.') ? 'error' : ''; }); }
   async function action(fn) {
     if (processing || applying) return;
     processing = true;
@@ -52,7 +52,7 @@
     const rows = (remote?.items || []).filter(i => i.kind === 'student' && !i.discarded);
     const official = (remote?.items || []).filter(i => i.kind === 'official' && i.result && !i.discarded).at(-1);
     host.innerHTML = `<section class="cm-card"><h3>Correção de Provas</h3><p>${escape(snapshot.label)}<br><strong>${selecting ? 'Identificar disciplinas pelo gabarito' : `${escape(snapshot.context.subject)} · ${snapshot.context.total} questões`}</strong></p>
-      <p data-exam-message role="status">${escape(message)}</p>
+      <p data-exam-message data-state="${message.startsWith('Sua extensão está OK.') ? 'error' : ''}" role="status">${escape(message)}</p>
       ${!state ? '<p>Abra a avaliação com a disciplina e a lista de alunos. O celular receberá esses dados para a correção.</p><button class="cm-btn cm-primary" data-exam="start" type="button">Conectar celular por QR Code</button>' : `
       ${changed ? `<p>A página mudou. As capturas e o preenchimento estão pausados.</p>${canAdopt(snapshot) ? '<button class="cm-btn" type="button" data-exam="adopt">Conferi: vincular esta avaliação às capturas</button>' : `<p><strong>${preservedCards} prova(s) já enviada(s) continuam preservadas.</strong> Abra novamente a mesma avaliação no SIAP para retomar a leitura pelo celular. Nenhuma prova foi apagada.</p>`}` : ''}
       ${changed && canAdopt(snapshot) && official ? `<p>Confira abaixo as disciplinas e suas quantidades. Ajuste o gabarito somente se a leitura estiver errada; depois vincule a avaliação.</p>${keyForm(official)}` : ''}
@@ -69,7 +69,7 @@
       ${remote?.key && !selecting ? `<hr><label>Chamada <select data-exam-call><option value="1">1ª chamada</option><option value="2">2ª chamada</option></select></label>
       <details><summary>Possíveis faltas — confirme somente quem realmente faltou</summary><p>Esta lista mostra apenas alunos sem prova identificada e sem acerto, presença ou falta já registrados nesta chamada. Marcar a caixa lança falta. Sem foto não significa falta.</p>${pendingStudents(rows).map(r => `<label class="cm-exam-absence"><input type="checkbox" data-exam-absent="${escape(r.id)}"> ${escape(r.name)}</label>`).join('') || '<p>Nenhum aluno sem prova e sem lançamento nesta chamada.</p>'}</details>
       <p data-exam-summary role="status"></p>
-      <p data-exam-ready role="status"></p><p data-exam-message role="status">${escape(message)}</p>
+      <p data-exam-ready role="status"></p><p data-exam-message data-state="${message.startsWith('Sua extensão está OK.') ? 'error' : ''}" role="status">${escape(message)}</p>
       ${state.queue && state.queue.phase !== 'done' ? `<p role="status">Lote ${state.queue.paused ? 'pausado' : 'em preenchimento'}: ${state.queue.index} de ${state.queue.entries.length} aluno(s) conferido(s). ${state.queue.paused ? 'Após o aviso do SIAP, confira os campos e clique em Enviar abaixo para reaplicar os resultados deste lote.' : ''}</p>${state.queue.paused ? '<button class="cm-btn" type="button" data-exam="resume">Revisar e retomar lote pausado</button>' : '<button class="cm-btn" type="button" data-exam="pauseBatch">Pausar preenchimento</button>'}<button class="cm-btn" type="button" data-exam="cancelBatch">Cancelar restante do lote</button>` : ''}
       <button type="button" class="cm-btn cm-primary" data-exam="prepare">Enviar identificados para o SIAP</button>
       ${appliedIds(snapshot.signature, Number(host.querySelector('[data-exam-call]')?.value || 1)).length ? '<button type="button" class="cm-btn" data-exam="resend">Reenviar resultados já conferidos para o SIAP</button>' : ''}
