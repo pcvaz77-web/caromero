@@ -1,0 +1,15 @@
+body #schoolWelcomeBanner{position:relative;display:flex;align-items:center;gap:16px;min-height:156px;width:calc(100% + 96px);margin:-38px -48px 26px;padding:25px 202px 25px 48px;background:linear-gradient(110deg,#122e56 0%,#1b62a2 53%,#12a674 100%);color:#fff;box-shadow:0 5px 16px #075e3929}
+body #schoolWelcomeBanner::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 70% 100%,#ffffff2b,transparent 35%);pointer-events:none}
+body #schoolWelcomeBanner .school-welcome-copy{position:relative;display:grid;gap:7px;flex:1;min-width:0;line-height:1.2}
+body #schoolWelcomeBanner .school-welcome-copy strong{font-size:clamp(25px,2.3vw,31px);font-weight:850;letter-spacing:-.02em}
+body #schoolWelcomeBanner .school-welcome-copy span{font-size:clamp(17px,1.7vw,21px);font-weight:750}
+body #schoolWelcomeBanner .school-welcome-arrow{position:relative;flex:none;font-size:33px;line-height:1;color:#d2ffb6}
+body #schoolWelcomeBanner .school-welcome-link{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:46px;padding:10px 17px;border-radius:9px;background:#fff;color:#123d61;font-size:15px;font-weight:850;text-decoration:none;white-space:nowrap;box-shadow:0 4px 14px #0003}
+body #schoolWelcomeBanner .school-welcome-link:hover{background:#edfff4}
+body #schoolWelcomeBanner .school-welcome-mascot{position:absolute;right:20px;bottom:-13px;width:177px;height:175px;object-fit:contain;object-position:center bottom;pointer-events:none;filter:drop-shadow(0 6px 8px #0a315b55)}
+body #schoolWelcomeBanner .school-welcome-close{position:absolute;top:10px;right:9px;z-index:1;display:grid;place-items:center;width:34px;height:34px;border:1px solid #ffffffaa;border-radius:8px;background:#123d61b5;color:#fff;font-size:25px;line-height:1}
+body #schoolWelcomeBanner .school-welcome-close:hover{background:#123d61}
+body #schoolWelcomeBanner:not(.hidden)~.platform-announcement-banner:not(.hidden){margin-top:0}
+@media(max-width:1100px){body #schoolWelcomeBanner{flex-wrap:wrap;gap:8px 12px;padding-right:160px}body #schoolWelcomeBanner .school-welcome-copy{flex-basis:100%}body #schoolWelcomeBanner .school-welcome-mascot{width:143px;height:150px}body #schoolWelcomeBanner .school-welcome-arrow{font-size:26px}}
+@media(max-width:800px){body #schoolWelcomeBanner{min-height:130px;width:calc(100% + 34px);margin:-25px -17px 24px;padding:18px 120px 18px 17px}body #schoolWelcomeBanner .school-welcome-copy strong{font-size:20px}body #schoolWelcomeBanner .school-welcome-copy span{font-size:14px}body #schoolWelcomeBanner .school-welcome-mascot{right:4px;bottom:-8px;width:115px;height:126px}}
+@media(max-width:550px){body #schoolWelcomeBanner{padding-right:86px;gap:5px 8px}body #schoolWelcomeBanner .school-welcome-copy strong{font-size:17px}body #schoolWelcomeBanner .school-welcome-copy span{font-size:12px}body #schoolWelcomeBanner .school-welcome-mascot{right:0;bottom:-5px;width:82px;height:104px}body #schoolWelcomeBanner .school-welcome-arrow{font-size:19px}body #schoolWelcomeBanner .school-welcome-link{min-height:34px;padding:6px 10px;font-size:11px}}
