@@ -51,7 +51,7 @@ test('exibe para escola nova com 49 alunos e reabre o tutorial', async () => {
   const view = await mount();
   assert.equal(view.classes.has('hidden'), false);
   assert.equal(view.link.href, 'https://youtu.be/abcdefghijk');
-  assert.match(view.banner.innerHTML, /Boas-vindas, seja bem-vindo ao sistema Carômetro!/);
+  assert.match(view.banner.innerHTML, /Seja bem-vindo ao sistema Carômetro!/);
   assert.match(view.banner.innerHTML, /Clique no botão que eu te ensino a usar\./);
   assert.ok(view.banner.innerHTML.indexOf('Ver tutorial') < view.banner.innerHTML.indexOf('school-welcome-mascot'));
   view.close.onclick();

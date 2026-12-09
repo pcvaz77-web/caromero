@@ -1,15 +1,94 @@
-body #schoolWelcomeBanner{position:relative;display:flex;align-items:center;gap:16px;min-height:156px;width:calc(100% + 96px);margin:-38px -48px 26px;padding:25px 202px 25px 48px;background:linear-gradient(110deg,#122e56 0%,#1b62a2 53%,#12a674 100%);color:#fff;box-shadow:0 5px 16px #075e3929}
-body #schoolWelcomeBanner::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 70% 100%,#ffffff2b,transparent 35%);pointer-events:none}
-body #schoolWelcomeBanner .school-welcome-copy{position:relative;display:grid;gap:7px;flex:1;min-width:0;line-height:1.2}
-body #schoolWelcomeBanner .school-welcome-copy strong{font-size:clamp(25px,2.3vw,31px);font-weight:850;letter-spacing:-.02em}
-body #schoolWelcomeBanner .school-welcome-copy span{font-size:clamp(17px,1.7vw,21px);font-weight:750}
-body #schoolWelcomeBanner .school-welcome-arrow{position:relative;flex:none;font-size:33px;line-height:1;color:#d2ffb6}
-body #schoolWelcomeBanner .school-welcome-link{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:46px;padding:10px 17px;border-radius:9px;background:#fff;color:#123d61;font-size:15px;font-weight:850;text-decoration:none;white-space:nowrap;box-shadow:0 4px 14px #0003}
-body #schoolWelcomeBanner .school-welcome-link:hover{background:#edfff4}
-body #schoolWelcomeBanner .school-welcome-mascot{position:absolute;right:20px;bottom:-13px;width:177px;height:175px;object-fit:contain;object-position:center bottom;pointer-events:none;filter:drop-shadow(0 6px 8px #0a315b55)}
-body #schoolWelcomeBanner .school-welcome-close{position:absolute;top:10px;right:9px;z-index:1;display:grid;place-items:center;width:34px;height:34px;border:1px solid #ffffffaa;border-radius:8px;background:#123d61b5;color:#fff;font-size:25px;line-height:1}
-body #schoolWelcomeBanner .school-welcome-close:hover{background:#123d61}
-body #schoolWelcomeBanner:not(.hidden)~.platform-announcement-banner:not(.hidden){margin-top:0}
-@media(max-width:1100px){body #schoolWelcomeBanner{flex-wrap:wrap;gap:8px 12px;padding-right:160px}body #schoolWelcomeBanner .school-welcome-copy{flex-basis:100%}body #schoolWelcomeBanner .school-welcome-mascot{width:143px;height:150px}body #schoolWelcomeBanner .school-welcome-arrow{font-size:26px}}
-@media(max-width:800px){body #schoolWelcomeBanner{min-height:130px;width:calc(100% + 34px);margin:-25px -17px 24px;padding:18px 120px 18px 17px}body #schoolWelcomeBanner .school-welcome-copy strong{font-size:20px}body #schoolWelcomeBanner .school-welcome-copy span{font-size:14px}body #schoolWelcomeBanner .school-welcome-mascot{right:4px;bottom:-8px;width:115px;height:126px}}
-@media(max-width:550px){body #schoolWelcomeBanner{padding-right:86px;gap:5px 8px}body #schoolWelcomeBanner .school-welcome-copy strong{font-size:17px}body #schoolWelcomeBanner .school-welcome-copy span{font-size:12px}body #schoolWelcomeBanner .school-welcome-mascot{right:0;bottom:-5px;width:82px;height:104px}body #schoolWelcomeBanner .school-welcome-arrow{font-size:19px}body #schoolWelcomeBanner .school-welcome-link{min-height:34px;padding:6px 10px;font-size:11px}}
+body #schoolWelcomeBanner {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 20px;
+  min-height: 170px; width: calc(100% + 96px); margin: 17px -48px 26px;
+  padding: 24px 286px 24px 48px; overflow: visible;
+  background: linear-gradient(108deg, #122957 0%, #244aaf 53%, #6948b8 100%); color: #fff;
+  box-shadow: 0 8px 23px #172c7640, inset 0 1px #ffffff42;
+}
+body #schoolWelcomeBanner::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(ellipse at 49% 8%, #91c5ff55, transparent 43%), linear-gradient(145deg, #ffffff14, transparent 39%);
+  pointer-events: none;
+}
+body #schoolWelcomeBanner .school-welcome-copy {
+  position: relative; display: grid; gap: 9px; flex: 1; min-width: 0; line-height: 1.14;
+}
+body #schoolWelcomeBanner .school-welcome-copy strong {
+  max-width: 730px; font-family: Manrope, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
+  font-size: clamp(23px, 2.7vw, 36px); font-weight: 800; letter-spacing: -.045em; line-height: 1.12;
+  color: #e9f5ff; -webkit-text-stroke: .45px #fff;
+  text-shadow: 0 2px 0 #3751ab, 0 4px 0 #243b83, 0 7px 13px #06153f9c, 0 0 20px #a8d8ffbd;
+}
+body #schoolWelcomeBanner .school-welcome-copy span {
+  font-family: Manrope, 'Trebuchet MS', system-ui, sans-serif; font-size: clamp(15px, 1.55vw, 19px);
+  font-weight: 800; color: #ffe69c; text-shadow: 0 2px 4px #261f68, 0 0 12px #ffd97175;
+}
+body #schoolWelcomeBanner .school-welcome-link {
+  position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-height: 49px; padding: 10px 21px; border: 1px solid #c9c6ffb5; border-radius: 15px;
+  background: linear-gradient(110deg, #5161e8 0%, #7857e6 56%, #447ee9 100%); color: #fff;
+  font: 800 15px Manrope, 'Trebuchet MS', system-ui, sans-serif; text-decoration: none; white-space: nowrap;
+  box-shadow: 0 5px 17px #161b686e, inset 0 1px #ffffff80, 0 0 17px #adbeff89;
+  animation: school-welcome-pulse 2.9s ease-in-out infinite; overflow: hidden;
+}
+body #schoolWelcomeBanner .school-welcome-link::after {
+  content: ''; position: absolute; inset: -60% auto -60% -70%; width: 38%; transform: rotate(22deg);
+  background: linear-gradient(90deg, transparent, #ffffffa8, transparent);
+  animation: school-welcome-shine 3.5s ease-in-out infinite; pointer-events: none;
+}
+body #schoolWelcomeBanner .school-welcome-link:hover,
+body #schoolWelcomeBanner .school-welcome-link:focus-visible {
+  background: linear-gradient(110deg, #6478ff, #9468f6, #5899ff);
+  box-shadow: 0 5px 17px #161b686e, 0 0 25px #c4ceff;
+}
+body #schoolWelcomeBanner .school-welcome-arrow {
+  position: absolute; z-index: 1; right: 183px; top: 53px; width: 100px; height: 69px; overflow: visible;
+  transform: rotate(-5deg); filter: drop-shadow(0 2px 3px #15246b9c); pointer-events: none;
+}
+body #schoolWelcomeBanner .school-welcome-arrow path {
+  stroke: #ffe89d; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round;
+}
+body #schoolWelcomeBanner .school-welcome-mascot {
+  position: absolute; z-index: 2; right: 9px; bottom: 0; width: 215px; height: auto;
+  pointer-events: none; filter: drop-shadow(-7px 7px 8px #0819417a);
+}
+body #schoolWelcomeBanner .school-welcome-close {
+  position: absolute; top: 9px; right: 9px; z-index: 3; display: grid; place-items: center;
+  width: 32px; height: 32px; border: 1px solid #ffffff90; border-radius: 10px;
+  background: #14295bbd; color: #fff; font-size: 24px; line-height: 1;
+}
+body #schoolWelcomeBanner .school-welcome-close:hover { background: #14295b; }
+body #schoolWelcomeBanner:not(.hidden) ~ .platform-announcement-banner:not(.hidden) { margin-top: 0; }
+@keyframes school-welcome-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 5px 17px #161b686e, inset 0 1px #ffffff80, 0 0 12px #adbeff73; }
+  50% { transform: scale(1.045); box-shadow: 0 5px 20px #161b686e, inset 0 1px #ffffff9c, 0 0 25px #bdc9ffbd; }
+}
+@keyframes school-welcome-shine { 0%, 24% { left: -70%; } 54%, 100% { left: 135%; } }
+@media (max-width: 1100px) {
+  body #schoolWelcomeBanner { padding-right: 228px; gap: 12px; }
+  body #schoolWelcomeBanner .school-welcome-mascot { width: 183px; }
+  body #schoolWelcomeBanner .school-welcome-arrow { right: 154px; top: 59px; width: 78px; }
+  body #schoolWelcomeBanner .school-welcome-link { padding-inline: 15px; }
+}
+@media (max-width: 800px) {
+  body #schoolWelcomeBanner { min-height: 145px; width: calc(100% + 34px); margin: -5px -17px 24px; padding: 16px 158px 16px 17px; flex-wrap: wrap; gap: 7px 12px; }
+  body #schoolWelcomeBanner .school-welcome-copy { flex-basis: 100%; gap: 5px; }
+  body #schoolWelcomeBanner .school-welcome-copy strong { font-size: clamp(19px, 4.5vw, 25px); }
+  body #schoolWelcomeBanner .school-welcome-copy span { font-size: 14px; }
+  body #schoolWelcomeBanner .school-welcome-link { min-height: 41px; font-size: 13px; }
+  body #schoolWelcomeBanner .school-welcome-mascot { width: 150px; right: 4px; }
+  body #schoolWelcomeBanner .school-welcome-arrow { right: 128px; top: auto; bottom: 42px; width: 62px; height: 44px; }
+}
+@media (max-width: 550px) {
+  body #schoolWelcomeBanner { min-height: 154px; padding-right: 138px; gap: 4px 8px; }
+  body #schoolWelcomeBanner .school-welcome-copy strong { font-size: 18px; letter-spacing: -.035em; }
+  body #schoolWelcomeBanner .school-welcome-copy span { font-size: 12px; }
+  body #schoolWelcomeBanner .school-welcome-link { min-height: 36px; padding: 6px 12px; border-radius: 11px; font-size: 11px; }
+  body #schoolWelcomeBanner .school-welcome-mascot { width: 165px; right: -4px; }
+  body #schoolWelcomeBanner .school-welcome-arrow { right: 100px; bottom: 24px; width: calc(100% - 210px); height: 50px; }
+  body #schoolWelcomeBanner .school-welcome-arrow path { stroke-width: 5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body #schoolWelcomeBanner .school-welcome-link,
+  body #schoolWelcomeBanner .school-welcome-link::after { animation: none; }
+}

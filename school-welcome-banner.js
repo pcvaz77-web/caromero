@@ -6,10 +6,10 @@ document.addEventListener('DOMContentLoaded', () => {
   banner.id = 'schoolWelcomeBanner';
   banner.className = 'school-welcome-banner hidden';
   banner.setAttribute('aria-label', 'Boas-vindas ao Carômetro');
-  banner.innerHTML = `<div class="school-welcome-copy"><strong>Boas-vindas, seja bem-vindo ao sistema Carômetro!</strong><span>Clique no botão que eu te ensino a usar.</span></div>
-    <span class="school-welcome-arrow" aria-hidden="true">➜</span>
+  banner.innerHTML = `<div class="school-welcome-copy"><strong>Seja bem-vindo ao sistema Carômetro!</strong><span>Clique no botão que eu te ensino a usar.</span></div>
     <a class="school-welcome-link" target="_blank" rel="noopener noreferrer">Ver tutorial</a>
-    <img class="school-welcome-mascot" src="media/paulo-welcome-mascot.png" alt="Paulo, mascote do Carômetro, sorrindo e dando um joinha">
+    <svg class="school-welcome-arrow" viewBox="0 0 130 78" preserveAspectRatio="none" fill="none" aria-hidden="true" focusable="false"><path d="M121 10C94 0 81 5 76 25C69 52 51 57 11 59"/><path d="M28 44L10 59L29 72"/></svg>
+    <img class="school-welcome-mascot" src="media/paulo-welcome-mascot-arms-crossed.png" alt="Paulo, mascote do Carômetro, sorrindo e de braços cruzados">
     <button type="button" class="school-welcome-close" aria-label="Fechar boas-vindas" title="Fechar">×</button>`;
   main.prepend(banner);
   const link = banner.querySelector('.school-welcome-link');
