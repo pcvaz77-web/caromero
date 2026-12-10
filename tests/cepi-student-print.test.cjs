@@ -14,6 +14,33 @@ const start = source.indexOf('  async function printTest(id, secondCall=false) {
 const end = source.indexOf('  function renderHeader()', start);
 assert.ok(helperStart >= 0 && helperEnd > helperStart && lockStart >= 0 && start > lockStart && end > start, 'Rotina de impressão não encontrada');
 
+test('gabarito da segunda chamada baixa um Word com respostas da ordem impressa',async()=>{
+  const previewStart=source.indexOf('  function addExamPreviewActions(');
+  assert.ok(previewStart>=0 && start>previewStart);
+  const buttons=[],downloads=[];
+  const bar={append:item=>{if(item.type==='button')buttons.push(item);},prepend() {}};
+  const doc={
+    querySelector:selector=>selector.includes('print-actions')?bar:{insertAdjacentElement(){}},
+    querySelectorAll:()=>[],
+    createElement:tag=>tag==='a'?{click(){downloads.push(this);},remove(){}}:{type:'',textContent:'',style:{}},
+    body:{append(){}},documentElement:{}
+  };
+  const context={window:{open(){throw new Error('Não deve abrir nova janela');}},Blob,
+    URL:{createObjectURL:blob=>{context.blob=blob;return 'blob:gabarito';},revokeObjectURL(){}},
+    setTimeout(){},esc:value=>String(value),displayTitle:value=>value};
+  vm.runInNewContext(source.slice(previewStart,start)+'\nglobalThis.addExamPreviewActions=addExamPreviewActions;',context);
+  context.addExamPreviewActions({document:doc},{title:'Bloco 4'},[
+    {number:1,subject:'Inglês',correct_answer:'B'},
+    {number:2,subject:'Arte',correct_answer:'D'}
+  ],true);
+  buttons.find(button=>button.textContent==='Baixar gabarito desta versão').onclick();
+  assert.equal(downloads.length,1);
+  assert.match(downloads[0].download,/gabarito-segunda-chamada-Bloco-4\.doc$/);
+  const content=await context.blob.text();
+  assert.match(content,/<td>1<\/td><td>Inglês<\/td><td>B<\/td>/);
+  assert.match(content,/<td>2<\/td><td>Arte<\/td><td>D<\/td>/);
+});
+
 function setup({coordinator = true, complete = true, header = true, mixedSubjects = false, applicationDate = null, headerSubtitle = '', headerInstructions = null} = {}) {
   let printed = false;
   let html = '';

@@ -1385,11 +1385,14 @@ document.addEventListener('DOMContentLoaded', () => {
       const correctionNote=doc.createElement('small');
       correctionNote.textContent='Use o gabarito desta versão para corrigir. A leitura automática dos cartões ainda usa o gabarito da prova original.';
       bar.append(correctionNote);
-      const key=doc.createElement('button');key.type='button';key.textContent='Ver gabarito desta versão';
+      const key=doc.createElement('button');key.type='button';key.textContent='Baixar gabarito desta versão';
       key.onclick=()=>{
-        const keyPopup=window.open('','_blank');if(!keyPopup){message('Permita a janela do gabarito.');return;}
-        keyPopup.document.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Gabarito · 2ª chamada</title><style>body{font:12pt Arial;margin:20mm}td,th{border:1px solid #777;padding:6px}table{border-collapse:collapse}</style><h1>Gabarito · 2ª chamada</h1><p>${esc(displayTitle(test.title))}</p><table><tr><th>Questão</th><th>Disciplina</th><th>Resposta</th></tr>${rows.map(q=>`<tr><td>${q.number}</td><td>${esc(q.subject)}</td><td>${esc(q.correct_answer)}</td></tr>`).join('')}</table></html>`);
-        keyPopup.document.close();keyPopup.focus();
+        const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Gabarito · 2ª chamada</title><style>body{font:12pt Arial;margin:20mm;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:6px;text-align:left}</style></head><body><h1>Gabarito · 2ª chamada</h1><p>${esc(displayTitle(test.title))}</p><table><tr><th>Questão</th><th>Disciplina</th><th>Resposta</th></tr>${rows.map(q=>`<tr><td>${q.number}</td><td>${esc(q.subject)}</td><td>${esc(q.correct_answer)}</td></tr>`).join('')}</table></body></html>`;
+        const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+        const url=URL.createObjectURL(blob),link=doc.createElement('a');
+        link.href=url;link.download=`gabarito-segunda-chamada-${String(displayTitle(test.title)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9-]+/gi,'-').slice(0,80)}.doc`;
+        doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+        correctionNote.textContent='Gabarito da 2ª chamada enviado para download. A leitura automática dos cartões ainda usa o gabarito original.';
       };bar.append(key);
     }
     const word=doc.createElement('button');word.type='button';word.textContent='Baixar Word editável';
