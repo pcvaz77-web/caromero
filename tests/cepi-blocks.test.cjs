@@ -6,7 +6,7 @@ const {test} = require('node:test');
 
 const context = {window:{}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','cepi-blocks.js'),'utf8'),context);
-const {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,summarize,ranking,stageForClassName} = context.window.CepiBlocks;
+const {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,summarize,ranking,stageForClassName,secondCall} = context.window.CepiBlocks;
 
 test('cada disciplina de um bloco ocupa sua faixa mesmo quando professores começam fora de ordem', () => {
   const exam={id:'bloco-6',kind:'bloco',stage:'medio',block_number:6,subject_plan:plan('medio',6),question_count:30};
@@ -182,4 +182,23 @@ test('provas de outra turma não aumentam a pendência do aluno', () => {
   assert.equal(report.rows[0].expected,1);
   assert.equal(report.rows[0].covered,1);
   assert.equal(report.rows[0].rank,1);
+});
+
+test('segunda chamada troca questões apenas dentro da disciplina e preserva números e gabaritos', () => {
+  const original=[
+    ...Array.from({length:5},(_,i)=>({id:`ingles-${i}`,number:i+1,subject:'Língua Inglesa',correct_answer:'A'})),
+    ...Array.from({length:5},(_,i)=>({id:`arte-${i}`,number:i+6,subject:'Arte',correct_answer:'B'})),
+    ...Array.from({length:5},(_,i)=>({id:`efi-${i}`,number:i+11,subject:'Educação Física',correct_answer:String(i+1)}))
+  ];
+  const shuffled=secondCall(original,()=>0.999);
+  assert.deepEqual(Array.from(shuffled,q=>q.number),original.map(q=>q.number));
+  assert.deepEqual(Array.from(shuffled,q=>q.subject),original.map(q=>q.subject));
+  for(const subject of ['Língua Inglesa','Arte','Educação Física']){
+    const before=original.filter(q=>q.subject===subject),after=shuffled.filter(q=>q.subject===subject);
+    assert.notDeepEqual(Array.from(after,q=>q.id),before.map(q=>q.id));
+    assert.deepEqual(Array.from(after,q=>q.id).sort(),before.map(q=>q.id).sort());
+  }
+  assert.equal(shuffled.find(q=>q.id==='efi-0').correct_answer,'1');
+  assert.equal(original[10].id,'efi-0');
+  assert.deepEqual(Array.from(secondCall(original),q=>q.id),Array.from(secondCall(original),q=>q.id));
 });

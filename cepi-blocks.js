@@ -154,6 +154,35 @@
     return `${prefix}${list ? `, assim ${total === 1 ? 'distribuída' : 'distribuídas'}: ${list}` : ''}.${ending ? ` ${ending}` : ''}`;
   }
 
+  // Keep the printed number and subject slot; move the complete question and its key together.
+  function secondCall(questions, random) {
+    const slots = [...questions].sort((a,b) => a.number - b.number);
+    if (!random) {
+      let seed = 2166136261;
+      for (const char of `segunda-chamada:${slots.map(q=>`${q.id}:${q.number}`).join('|')}`) seed = Math.imul(seed ^ char.charCodeAt(0),16777619) >>> 0;
+      seed ||= 0x9e3779b9;
+      random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+    }
+    const groups = new Map();
+    slots.forEach((question,index) => {
+      const subject = String(question.subject || '').trim();
+      if (!groups.has(subject)) groups.set(subject, []);
+      groups.get(subject).push(index);
+    });
+    const result = slots.slice();
+    for (const positions of groups.values()) {
+      if (positions.length < 2) continue;
+      const shuffled = positions.map(index => slots[index]);
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [shuffled[i],shuffled[j]] = [shuffled[j],shuffled[i]];
+      }
+      if (shuffled.every((question,index) => question.id === slots[positions[index]].id)) shuffled.push(shuffled.shift());
+      positions.forEach((position,index) => { result[position] = {...shuffled[index],number:slots[position].number,subject:slots[position].subject}; });
+    }
+    return result;
+  }
+
   function summarize(test, questions, answers) {
     const rows = questions.filter(q => q.test_id === test.id).sort((a,b) => a.number - b.number);
     if (rows.length !== test.question_count || !Array.isArray(answers) || answers.length !== rows.length || rows.some((q,i) => q.number !== i + 1)) return null;
@@ -191,5 +220,5 @@
     return {tests:relevant,subjects,rows};
   }
 
-  window.CepiBlocks = {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,defaultInstructionTail,summarize,ranking,stageForClassName};
+  window.CepiBlocks = {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,defaultInstructionTail,summarize,ranking,stageForClassName,secondCall};
 })();

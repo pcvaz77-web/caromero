@@ -10,7 +10,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'cepi-blocks.js'),
 const helperStart = source.indexOf('  const schoolHeaderExtra =');
 const helperEnd = source.indexOf('  const legacyRich =', helperStart);
 const lockStart = source.indexOf('  async function lockQuestionEditingForPrint(test,popup) {');
-const start = source.indexOf('  async function printTest(id) {');
+const start = source.indexOf('  async function printTest(id, secondCall=false) {');
 const end = source.indexOf('  function renderHeader()', start);
 assert.ok(helperStart >= 0 && helperEnd > helperStart && lockStart >= 0 && start > lockStart && end > start, 'Rotina de impressão não encontrada');
 
@@ -38,7 +38,7 @@ function setup({coordinator = true, complete = true, header = true, mixedSubject
     rich:()=>({render:value=>`<p>${value}</p>`,hydrate:async()=>{}}),db:{},
     window:{CepiAnswerSheets:require('../cepi-answer-sheets.js'),CepiBlocks:blocksContext.window.CepiBlocks,open:()=>{popupCount++;return popup;}},Promise
   };
-  vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(lockStart,source.indexOf('  async function printAnswerSheet(',lockStart))+source.slice(start,end)+'\nglobalThis.printTest = printTest;',context);
+  vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(lockStart,source.indexOf('  async function printAnswerSheet(',lockStart))+'\nfunction addExamPreviewActions(){}\n'+source.slice(start,end)+'\nglobalThis.printTest = printTest;',context);
   return {print:()=>context.printTest(exam.id),clickPrint:()=>printButton.onclick(),result:()=>({printed,html,message,popupCount,headerFormOpened})};
 }
 
