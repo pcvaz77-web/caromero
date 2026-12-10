@@ -1364,17 +1364,21 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   function addExamPreviewActions(popup,test,rows,secondCall) {
     const doc=popup.document;
-    const bar=doc.querySelector('.print-actions') || (()=>{
+    const bar=doc.querySelector('.print-actions, .toolbar') || (()=>{
       const element=doc.createElement('div');element.className='print-actions';
       element.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid #ccd5e5;background:#f5f7ff';
       doc.body.prepend(element);return element;
     })();
     if(secondCall){
-      const heading=doc.createElement('h2');heading.textContent='2ª CHAMADA';
-      heading.style.cssText='text-align:center;font:700 12pt Arial;margin:3mm 0';
-      const examTitle=doc.querySelector('h1');
-      if(examTitle)examTitle.insertAdjacentElement('afterend',heading);
-      else bar.insertAdjacentElement('afterend',heading);
+      const covers=doc.querySelectorAll('.cover-eyebrow');
+      if(covers.length) covers.forEach(label=>{label.textContent+=' · 2ª CHAMADA';});
+      else {
+        const heading=doc.createElement('h2');heading.textContent='2ª CHAMADA';
+        heading.style.cssText='text-align:center;font:700 12pt Arial;margin:3mm 0';
+        const examTitle=doc.querySelector('h1');
+        if(examTitle)examTitle.insertAdjacentElement('afterend',heading);
+        else bar.insertAdjacentElement('afterend',heading);
+      }
       const notice=doc.createElement('strong');
       notice.textContent='2ª CHAMADA · Questões embaralhadas dentro de cada disciplina. Numeração preservada.';
       bar.prepend(notice);
@@ -1391,7 +1395,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const word=doc.createElement('button');word.type='button';word.textContent='Baixar Word editável';
     word.onclick=async()=>{
       const copy=doc.documentElement.cloneNode(true);
-      copy.querySelectorAll('.print-actions,script').forEach(node=>node.remove());
+      copy.querySelectorAll('.print-actions,.toolbar,script').forEach(node=>node.remove());
       await Promise.all([...copy.querySelectorAll('img[src]')].map(async image=>{
         if(image.src.startsWith('data:'))return;
         try{
