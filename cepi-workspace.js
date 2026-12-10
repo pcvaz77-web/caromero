@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
   style.textContent += `#cepiQuestionForm .cepi-question-number-label{display:flex;align-items:center;gap:12px;align-self:end;min-height:40px}#cepiQuestionForm .cepi-question-number-label input{width:90px;flex:none}`;
   style.textContent += `#cepiWorkspace:has(#cepiQuestionForm) .cepi-workspace-body>.cepi-workspace-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;margin-bottom:10px}#cepiWorkspace:has(#cepiQuestionForm) #cepiWorkspaceBack{justify-self:start}#cepiWorkspace:has(#cepiQuestionForm) #cepiWorkspaceToolbarMiddle{grid-column:2;grid-row:1;justify-content:center}#cepiQuestionToolbarTitle{margin:0;color:var(--navy);font-size:clamp(18px,1.5vw,22px);font-weight:800;line-height:1.25;text-align:center}#cepiWorkspace:has(#cepiQuestionForm) #cepiWorkspaceMessage:empty{display:none}#cepiQuestionForm{gap:10px}#cepiQuestionForm .cepi-workspace-grid{align-items:end}#cepiQuestionForm .cepi-question-writing,#cepiQuestionForm .cepi-answer-panel{width:min(100%,210mm);margin-inline:auto}#cepiQuestionForm .cepi-answer-panel label{width:min(100%,150px)}#cepiQuestionForm .cepi-answer-panel select{width:100%;min-width:0}@media(max-width:700px){#cepiWorkspace:has(#cepiQuestionForm) .cepi-workspace-body>.cepi-workspace-toolbar{grid-template-columns:1fr;gap:10px}#cepiWorkspace:has(#cepiQuestionForm) #cepiWorkspaceToolbarMiddle{grid-column:1;grid-row:2}#cepiQuestionToolbarTitle{font-size:18px}#cepiQuestionForm .cepi-answer-panel label{width:min(100%,150px)}}`;
   style.textContent += `#cepiWorkspace .cepi-proof-action--quiet{border:1px solid #515b69;background:linear-gradient(135deg,#76808d,#4c5665);color:#fff;box-shadow:inset 1px 1px 0 #ffffff60,0 3px 9px #34405430}`;
+  style.textContent += `#cepiWorkspace .cepi-proof-action[data-action="second-call"]{border:1px solid #b77910;background:linear-gradient(135deg,#ffe37a,#f5ba35);color:#3b2b05;box-shadow:inset 1px 1px 0 #ffffffa6,0 3px 9px #8b651c38}`;
   style.textContent += `#cepiWorkspace .cepi-proof-action--next{border:1px solid #4b55de;background:linear-gradient(125deg,var(--blue),#7042e8);color:#fff;box-shadow:inset 1px 1px 0 #ffffff38,0 5px 12px #4e55d636}`;
   style.textContent += `#cepiWorkspace .cepi-proof-action--danger{border:1px solid #991b1b;background:linear-gradient(135deg,#ef4444,#b91c1c);color:#fff;box-shadow:inset 1px 1px 0 #ffffff45,0 3px 9px #b4231840}`;
   style.textContent += `#cepiWorkspace .cepi-proof-action:hover:not(:disabled){transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 8px 18px #34405440}#cepiWorkspace .cepi-proof-action:active:not(:disabled){transform:translateY(0)}#cepiWorkspace .cepi-proof-action:focus-visible{outline:3px solid #a9bfff;outline-offset:2px}#cepiWorkspace .cepi-proof-action:disabled{opacity:.55;box-shadow:none;cursor:not-allowed}@media(prefers-reduced-motion:reduce){#cepiWorkspace .cepi-proof-action{transition:none}#cepiWorkspace .cepi-proof-action:hover:not(:disabled){transform:none}}`;
@@ -319,7 +320,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     $('cepiWorkspaceContent').querySelector('[data-test-query]').oninput=event=>{testFilters.query=event.target.value;const position=event.target.selectionStart;renderTests();const next=$('cepiWorkspaceContent').querySelector('[data-test-query]');next.focus();next.setSelectionRange(position,position);};
     $('cepiWorkspaceContent').querySelectorAll('[data-test-filter]').forEach(select=>select.onchange=()=>{testFilters[select.dataset.testFilter]=select.value;renderTests();});
-    bindActions({'questions':id => renderQuestions(id),'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
+    if(manager()) $('cepiWorkspaceContent').querySelectorAll('[data-action="print"]').forEach(button => {
+      button.insertAdjacentHTML('afterend',actionButton('Segunda chamada · embaralhar questões','second-call',button.dataset.id));
+    });
+    bindActions({'questions':id => renderQuestions(id),'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'second-call':id=>printTest(id,true),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
   }
   function showTeacherProofPicker() {
     if(!editor()||manager()||!ensureContext())return;
@@ -1001,7 +1005,8 @@ document.addEventListener('DOMContentLoaded', () => {
       $('cepiWorkspaceContent').querySelector('.cepi-workspace-questions').before(warning);
     }
     rich().hydrate($('cepiWorkspaceContent'),db,schoolId).catch(fail);
-    bindActions({'new-question':()=>questionForm(test),'edit-question':id=>questionForm(test,questions.find(q=>q.id===id)),'import-question':()=>importQuestionForm(test),'print-student':()=>printTest(test.id),'print-cards':()=>answerSheetForm(test.id),'print-key':()=>printAnswerSheet(test.id,true),'header':()=>headerForm(true,test.id),'delete-test':()=>deleteTest(test.id),'remove-question':async id=>{if(!canAddQuestion(test)||!ensureContext())return;const result=await db.from('cepi_test_questions').delete().eq('school_id',schoolId).eq('test_id',test.id).eq('id',id);if(result.error)return fail(result.error);await load().then(()=>renderQuestions(test.id)).catch(fail);}});
+    if(manager()&&test.status!=='draft') $('cepiQuestionsToolbar').insertAdjacentHTML('beforeend',actionButton('Segunda chamada · embaralhar questões','second-call',test.id));
+    bindActions({'new-question':()=>questionForm(test),'edit-question':id=>questionForm(test,questions.find(q=>q.id===id)),'import-question':()=>importQuestionForm(test),'print-student':()=>printTest(test.id),'second-call':()=>printTest(test.id,true),'print-cards':()=>answerSheetForm(test.id),'print-key':()=>printAnswerSheet(test.id,true),'header':()=>headerForm(true,test.id),'delete-test':()=>deleteTest(test.id),'remove-question':async id=>{if(!canAddQuestion(test)||!ensureContext())return;const result=await db.from('cepi_test_questions').delete().eq('school_id',schoolId).eq('test_id',test.id).eq('id',id);if(result.error)return fail(result.error);await load().then(()=>renderQuestions(test.id)).catch(fail);}});
   }
   function questionForm(test,q=null,preferredSubject=null) {
     if (!canEditQuestion(test) || (!q && !canAddQuestion(test))) return;
@@ -1358,7 +1363,59 @@ document.addEventListener('DOMContentLoaded', () => {
     const html = official ? window.CepiAnswerSheets.officialHtml(prepared,examHeader?.school_name) : window.CepiAnswerSheets.studentHtml(prepared,examHeader?.school_name,studentCards||quantity,selectedClassName);
     popup.document.write(html); popup.document.close(); popup.focus();
   }
-  async function printTest(id) {
+  function addExamPreviewActions(popup,test,rows,secondCall) {
+    const doc=popup.document;
+    const bar=doc.querySelector('.print-actions, .toolbar') || (()=>{
+      const element=doc.createElement('div');element.className='print-actions';
+      element.style.cssText='display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid #ccd5e5;background:#f5f7ff';
+      doc.body.prepend(element);return element;
+    })();
+    if(secondCall){
+      const covers=doc.querySelectorAll('.cover-eyebrow');
+      if(covers.length) covers.forEach(label=>{label.textContent+=' · 2ª CHAMADA';});
+      else {
+        const heading=doc.createElement('h2');heading.textContent='2ª CHAMADA';
+        heading.style.cssText='text-align:center;font:700 12pt Arial;margin:3mm 0';
+        const examTitle=doc.querySelector('h1');
+        if(examTitle)examTitle.insertAdjacentElement('afterend',heading);
+        else bar.insertAdjacentElement('afterend',heading);
+      }
+      const notice=doc.createElement('strong');
+      notice.textContent='2ª CHAMADA · Questões embaralhadas dentro de cada disciplina. Numeração preservada.';
+      bar.prepend(notice);
+      const correctionNote=doc.createElement('small');
+      correctionNote.textContent='Use o gabarito desta versão para corrigir. A leitura automática dos cartões ainda usa o gabarito da prova original.';
+      bar.append(correctionNote);
+      const key=doc.createElement('button');key.type='button';key.textContent='Baixar gabarito desta versão';
+      key.onclick=()=>{
+        const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Gabarito · 2ª chamada</title><style>body{font:12pt Arial;margin:20mm;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #777;padding:6px;text-align:left}</style></head><body><h1>Gabarito · 2ª chamada</h1><p>${esc(displayTitle(test.title))}</p><table><tr><th>Questão</th><th>Disciplina</th><th>Resposta</th></tr>${rows.map(q=>`<tr><td>${q.number}</td><td>${esc(q.subject)}</td><td>${esc(q.correct_answer)}</td></tr>`).join('')}</table></body></html>`;
+        const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+        const url=URL.createObjectURL(blob),link=doc.createElement('a');
+        link.href=url;link.download=`gabarito-segunda-chamada-${String(displayTitle(test.title)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9-]+/gi,'-').slice(0,80)}.doc`;
+        doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+        correctionNote.textContent='Gabarito da 2ª chamada enviado para download. A leitura automática dos cartões ainda usa o gabarito original.';
+      };bar.append(key);
+    }
+    const word=doc.createElement('button');word.type='button';word.textContent='Baixar Word editável';
+    word.onclick=async()=>{
+      const copy=doc.documentElement.cloneNode(true);
+      copy.querySelectorAll('.print-actions,.toolbar,script').forEach(node=>node.remove());
+      await Promise.all([...copy.querySelectorAll('img[src]')].map(async image=>{
+        if(image.src.startsWith('data:'))return;
+        try{
+          const response=await fetch(image.src);if(!response.ok)throw new Error('Imagem indisponível');
+          const blob=await response.blob();
+          image.src=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);});
+        }catch(error){ /* Keep the signed image URL if embedding is unavailable. */ }
+      }));
+      const html='<!doctype html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" lang="pt-BR">'+copy.innerHTML+'</html>';
+      const blob=new Blob(['\ufeff',html],{type:'application/msword;charset=utf-8'});
+      const url=URL.createObjectURL(blob),link=doc.createElement('a');
+      link.href=url;link.download=`${String(displayTitle(test.title)).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9-]+/gi,'-').slice(0,90)}${secondCall?'-segunda-chamada':''}.doc`;
+      doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    };bar.append(word);
+  }
+  async function printTest(id, secondCall=false) {
     if (!manager() || !ensureContext()) return;
     const test = tests.find(item=>item.id===id); if (!test || test.deleted_at || test.status==='draft') return;
     if(questions.filter(q=>q.test_id===id).length!==test.question_count){message('Complete a quantidade prevista de questões antes de imprimir.');return;}
@@ -1378,6 +1435,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch(error) {popup.close();fail(error);return;}
     }
     if (rows.length !== test.question_count) {popup.close();message('Complete a quantidade prevista de questões antes de imprimir.'); return; }
+    if(secondCall) rows=window.CepiBlocks.secondCall(rows);
     const enemModel=window.CepiBlocks.enemModel(test);
     if(enemModel){
       try{
@@ -1388,9 +1446,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const exam={model:enemModel,year:Number(test.academic_year),bimester:Number(test.bimester),count:Number(test.question_count),plan:window.CepiBlocks.enemPlan(enemModel),scheduledOn:test.scheduled_on,phrase:test.transcription_phrase||examHeader?.subtitle};
         const questionHtml=rows.map((q,index)=>`<div class="question"><strong>QUESTÃO ${q.number} · ${esc(q.subject)}</strong>${rich().render(q.statement,schoolId)}${!String(q.statement).startsWith(rich().marker)?Object.entries(q.alternatives||{}).filter(([,value])=>value).map(([letter,value])=>`<p>${esc(letter)}) ${esc(value)}</p>`).join(''):''}</div>`).join('');
         popup.document.write(window.CarometroEnemPrint.documentHtml(exam,examHeader,copies,questionHtml));popup.document.close();popup.focus();
+        addExamPreviewActions(popup,test,rows,secondCall);
         await rich().hydrate(popup.document,db,schoolId);
         await Promise.all([...popup.document.images].map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
-        if(!popup.closed)popup.print();return;
+        if(!popup.closed&&!secondCall)popup.print();return;
       }catch(error){popup.close();fail(error);return;}
     }
     const logo = (value,klass,label) => value ? `<img src="${esc(value)}" alt="${label}" class="logo ${klass}">` : `<div class="logo ${klass}" aria-hidden="true"></div>`;
@@ -1402,11 +1461,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(displayTitle(test.title))}</title><style>body{font:12pt Arial;margin:18mm;color:#111}.print-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-8mm 0 12mm;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f5f7ff;font:14px Arial}.print-actions button{padding:9px 15px;border:0;border-radius:7px;background:#5149dc;color:#fff;font-weight:700;cursor:pointer}.brand-row{display:grid;grid-template-columns:1fr 1fr;align-items:start;min-height:26mm}.logo{display:block;object-fit:contain}.logo-school{width:26mm;height:26mm;justify-self:start}.logo-state{width:55mm;height:26mm;justify-self:end}.state-fallback{display:grid;gap:3px;align-self:center;justify-self:end;text-align:right;font-size:10pt}.school-name{text-align:center;margin:5mm 0 4mm;font-size:12pt}h1{font-size:12pt;font-weight:400;text-align:center;margin:0 0 3mm}.meta{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(0,1fr);gap:8px;margin:22px 0;border-bottom:1px solid #333;padding-bottom:10px}.meta.has-date{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}.meta-field.date-fixed::after{display:none}.meta-field{display:flex;gap:4px;white-space:nowrap}.meta-field::after{content:"";border-bottom:1px solid #111;flex:1;min-width:12px;margin-bottom:2px}.exam-instructions{margin:12px 0 20px;line-height:1.4}.questions{column-count:2;column-gap:8mm;column-fill:balance;font-size:11pt;line-height:1.35}.question{break-inside:auto;page-break-inside:auto;margin:0 0 6mm;overflow-wrap:anywhere}.question-number{display:block;margin-bottom:7px;break-after:avoid}.question-subject{font-weight:700;margin:20px 0 8px;break-after:avoid}.question .cepi-rich-plain{white-space:pre-wrap}.question .cepi-rich-content img{max-width:100%;max-height:100mm;display:block;margin:8px auto}.question table{border-collapse:collapse;max-width:100%;table-layout:fixed}.question td,.question th{border:1px solid #555;padding:5px}.answer{margin:8px 0}@page{margin:18mm}@media print{body{margin:0}.print-actions{display:none}}</style><div class="print-actions"><strong>Prévia da prova do aluno</strong><button id="cepiPrintNow" type="button">Imprimir / salvar PDF</button></div><header class="brand-row">${logo(examHeader.school_logo_data,'logo-school','Logo da escola')}${stateMark}</header><div class="school-name">${esc(examHeader.school_name)}${headerExtra?`<div>${esc(headerExtra)}</div>`:''}</div><h1>${esc(displayTitle(test.title))}</h1><div class="meta${applicationDate?' has-date':''}"><span class="meta-field">Nome:</span><span class="meta-field">Turma:</span>${applicationDate?`<span class="meta-field date-fixed">Data: ${esc(applicationDate)}</span>`:''}</div><p class="exam-instructions">${esc(examInstructions)}</p><main class="questions">${rows.map((q,index)=>`<div class="question">${multipleSubjects && (index===0 || q.subject!==rows[index-1].subject)?`<div class="question-subject">${esc(q.subject)}</div>`:''}<strong class="question-number">QUESTÃO ${q.number}</strong>${rich().render(q.statement,schoolId)}${Object.entries(q.alternatives||{}).filter(([,v])=>v).map(([letter,value])=>`<div class="answer">${letter}) ${esc(value)}</div>`).join('')}</div>`).join('')}</main></html>`;
     popup.document.write(html); popup.document.close();
     popup.document.getElementById('cepiPrintNow').onclick=()=>popup.print();
+    addExamPreviewActions(popup,test,rows,secondCall);
     popup.focus();
     try {
       await rich().hydrate(popup.document,db,schoolId);
       await Promise.all([...popup.document.images].map(img => img.decode?.().catch(()=>{}) || Promise.resolve()));
-      if(!popup.closed)popup.print();
+      if(!popup.closed&&!secondCall)popup.print();
     } catch(error) {
       message(`A prévia abriu, mas algumas imagens não carregaram: ${error?.message || error}`);
     }

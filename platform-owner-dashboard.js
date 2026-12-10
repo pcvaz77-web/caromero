@@ -167,6 +167,7 @@
               <section class="platform-panel platform-siap-boundary"><div class="platform-panel-head"><h4>Separação protegida</h4></div><div class="platform-panel-body"><p>Este módulo não altera escolas, alunos, turmas ou assinaturas existentes. A licença institucional e a assinatura individual são avaliadas de forma independente.</p></div></section>
             </section>
             <section class="platform-page" data-platform-section="communications">
+              <div id="platformSchoolWelcomeRoot"></div>
               <div id="platformCommunicationsRoot"></div>
             </section>
             <section class="platform-page" data-platform-section="tutorials"><div id="platformTutorialsRoot"></div></section>
@@ -329,7 +330,7 @@
     workspace?.classList.remove('menu-open');
     if (!window.matchMedia('(max-width: 800px)').matches) workspace?.classList.add('menu-collapsed');
     modal.querySelector('.platform-content')?.scrollTo({ top:0, behavior:'smooth' });
-    if (page === 'communications') window.openPlatformCommunications?.();
+    if (page === 'communications') { window.openPlatformSchoolWelcome?.(); window.openPlatformCommunications?.(); }
     if (page === 'tutorials') window.openPlatformTutorials?.();
     if (page === 'siap') { window.openPlatformSiapHeaderCampaign?.(); window.openPlatformSiapAnnouncement?.(); }
   }
