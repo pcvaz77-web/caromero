@@ -940,6 +940,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('cepiTutoring').classList.remove('hidden');
     await loadTutoring();
   };
+  let refreshingTutorChoices = false;
+  setInterval(async () => {
+    if (refreshingTutorChoices || document.hidden || modal.classList.contains('hidden') ||
+        document.getElementById('cepiTutoring').classList.contains('hidden')) return;
+    refreshingTutorChoices = true;
+    try { await loadTutoring(); }
+    finally { refreshingTutorChoices = false; }
+  }, 15000);
   document.getElementById('openTutoringReport').onclick = async () => { await loadTutoring(); openReportForm(); };
   document.getElementById('newTutor').onclick = () => openTutorForm();
   document.getElementById('newAssignment').onclick = openAssignmentForm;
