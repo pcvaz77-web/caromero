@@ -187,7 +187,13 @@ document.addEventListener('DOMContentLoaded', () => {
     #cepiModal .cepi-feature-icon{width:52px;height:52px;border-radius:15px;background:#ffffff24;color:#fff;font-size:26px}
     #cepiModal .cepi-feature-card>strong{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#ffffff24;font-size:18px;font-weight:600}
     @media(max-width:800px){#cepiModal .cepi-home{grid-template-columns:1fr;padding:16px;gap:10px}#cepiModal .cepi-dialog>.modal-head{padding:24px 22px}#cepiModal .cepi-feature-card{min-height:98px;padding:15px}}
-    @media(prefers-reduced-motion:reduce){#cepiModal .cepi-feature-card,#cepiModal .cepi-dialog>.modal-head .close{transition:none}}
+    #cepiModal #cepiManagementActions .btn{color:#fff;border:1px solid transparent;box-shadow:0 6px 16px #28466f23;transition:filter .16s ease,transform .16s ease,box-shadow .16s ease}
+    #cepiModal #cepiManagementActions #newTutor{background:linear-gradient(115deg,#119466,#2dc77e);box-shadow:0 6px 16px #15986d36}
+    #cepiModal #cepiManagementActions #newAssignment{background:linear-gradient(115deg,#4668e8,#8130dc);box-shadow:0 6px 16px #604cdb35}
+    #cepiModal #cepiManagementActions #cepiChoiceManagerButton{background:linear-gradient(115deg,#f8d96b,#f3ae3a);color:#493308;border-color:#e8b547;box-shadow:0 6px 16px #d99d3133}
+    #cepiModal #cepiManagementActions .btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+    @media(max-width:600px){#cepiModal #cepiManagementActions{grid-template-columns:1fr}}
+    @media(prefers-reduced-motion:reduce){#cepiModal .cepi-feature-card,#cepiModal .cepi-dialog>.modal-head .close,#cepiModal #cepiManagementActions .btn{transition:none}}
   `;
   document.head.appendChild(style);
 
