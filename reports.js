@@ -678,24 +678,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function drawReportHeader(doc, schoolName) {
-    const centerX = A4_WIDTH / 2;
-    const branding = doc.carometroReportBranding;
-    const hasLogos = !!(branding?.school_logo_data || branding?.state_logo_data);
-    if (hasLogos) window.CarometroPrintBranding?.drawPdf(doc,branding,{pageWidth:A4_WIDTH,left:9,right:MARGIN_X,top:8,width:27,height:22});
-    let y = hasLogos ? 22 : 17;
-    doc.setTextColor(20, 32, 58);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.text('Relatório individual do estudante', centerX, y, { align:'center' });
-    y += 7;
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(11);
-    const schoolLines = doc.splitTextToSize(schoolName, A4_WIDTH - MARGIN_X * 2);
-    doc.text(schoolLines, centerX, y, { align:'center' });
-    y += schoolLines.length * 5.2 + 3;
-    doc.setDrawColor(228, 231, 236);
-    doc.line(MARGIN_X, y, A4_WIDTH - MARGIN_X, y);
-    return y + 8;
+    return window.CarometroPrintBranding.drawPdfHeader(doc,doc.carometroReportBranding,{pageWidth:A4_WIDTH,left:9,right:MARGIN_X,top:8,logoWidth:27,logoHeight:22,fallbackSchoolName:schoolName,title:'Relatório individual do estudante'});
   }
 
   function ensureSpace(doc, y, needed, continuationLabel) {
