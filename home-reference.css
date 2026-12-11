@@ -608,16 +608,15 @@ body #app .home-reference-hero .home-overview-student .home-reference-slide-cont
   color:#405b80!important;font-size:12px!important;font-weight:750!important;
 }
 
-/* Ações da página inicial no celular: cores distintas e reflexo discreto. */
-@keyframes home-mobile-button-shine {
+/* Ações da página inicial em qualquer tela: cores distintas e reflexo discreto. */
+@keyframes home-button-shine {
   0%, 20% { background-position:100% 0, 0 0; }
   55%, 100% { background-position:0 0, 0 0; }
 }
-@media (max-width:800px) {
   body #app .home-reference-hero .top-actions .btn:not(.hidden) {
     background-image:linear-gradient(105deg,transparent 37%,rgba(255,255,255,.38) 49%,transparent 61%),linear-gradient(135deg,#366ee0,#5949d2)!important;
     background-size:250% 100%,100% 100%!important;
-    animation:home-mobile-button-shine 3.8s ease-in-out infinite!important;
+    animation:home-button-shine 3.8s ease-in-out infinite!important;
   }
   body #app .home-reference-hero .top-actions #enableCarometroPush:not(.hidden) {
     background-image:linear-gradient(105deg,transparent 37%,rgba(255,255,255,.42) 49%,transparent 61%),linear-gradient(135deg,#f6a826,#e65d24)!important;
@@ -644,7 +643,6 @@ body #app .home-reference-hero .home-overview-student .home-reference-slide-cont
   body #app .home-reference-hero .top-actions #classPanelButton:not(.hidden) {
     background-image:linear-gradient(105deg,transparent 37%,rgba(255,255,255,.38) 49%,transparent 61%),linear-gradient(135deg,#17805e,#31b277)!important;
   }
-}
 @media (prefers-reduced-motion:reduce) {
   body #app .home-reference-hero .top-actions .btn:not(.hidden) { animation:none!important; }
 }
