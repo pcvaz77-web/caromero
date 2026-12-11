@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let assignments = [];
   let candidates = [];
   let activityByStudent = new Map();
-  const collapsedTutorIds = new Set();
+  const expandedTutorIds = new Set();
   let accessRefreshPromise = null;
   let accessPollTimer = null;
   let tutorLabelsSchoolId = null;
@@ -411,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const observationBadges = leadershipLabels.map(label => `<span class="cepi-leadership-label">${escapeHtml(label)}</span>`).join('') + otherLabels.map(label => `<span>${escapeHtml(label)}</span>`).join('');
         return `<div class="cepi-student-row"><div class="cepi-student-photo">${photo}</div><div class="cepi-student-info"><b>${escapeHtml(student.name || 'Aluno')}</b><small>${escapeHtml(student.className || 'Turma não informada')}</small><div class="cepi-student-labels">${observationBadges}<span>Tutor(a): ${escapeHtml(tutor.display_name)}</span><span>Conselheiro(a): ${escapeHtml(counselorNames.join(' · ') || 'não definido')}</span></div><div class="cepi-student-status">${tutorStatusHtml(student, activity)}</div></div><div class="cepi-row-actions"><button class="btn primary" type="button" data-new-cepi-form="${escapeHtml(item.id)}">Nova ficha</button><button class="btn secondary" type="button" data-cepi-history="${escapeHtml(item.student_id)}">Histórico</button><button class="btn secondary" type="button" data-tutoring-details="${escapeHtml(item.student_id)}">Ver detalhes</button>${access.can_manage ? `<button class="btn secondary" type="button" data-transfer-assignment="${escapeHtml(item.id)}">Trocar tutor</button><button class="btn secondary" type="button" data-end-assignment="${escapeHtml(item.id)}">Encerrar vínculo</button>` : ''}</div><div class="cepi-student-expanded hidden" data-tutoring-panel="${escapeHtml(item.student_id)}"><section><b>Ocorrências</b><ul>${occurrences}</ul></section><section><b>Frequência</b><ul>${attendance}</ul></section><section><b>Livro/Revisa</b><ul>${books}</ul></section></div></div>`;
       }).join('') : '<div class="cepi-empty">Nenhum tutorando atribuído.</div>';
-      const collapsed = collapsedTutorIds.has(tutor.id);
+      const collapsed = !expandedTutorIds.has(tutor.id);
       return `<section class="cepi-tutor-group"><div class="cepi-tutor-head"><div><b>${escapeHtml(tutor.display_name)}</b><small>${escapeHtml(type)}${tutor.email ? ` · ${escapeHtml(tutor.email)}` : ''}</small></div><div class="cepi-tutor-actions"><span class="pill light">${tutorAssignments.length} tutorando(s)</span><button class="btn secondary" type="button" data-toggle-tutor="${escapeHtml(tutor.id)}" aria-expanded="${collapsed ? 'false' : 'true'}">${collapsed ? 'Expandir lista' : 'Retrair lista'}</button>${access.can_manage ? `<button class="btn secondary" type="button" data-edit-tutor="${escapeHtml(tutor.id)}">Editar</button><button class="btn secondary" type="button" data-remove-tutor="${escapeHtml(tutor.id)}">Remover</button>` : ''}</div></div><div class="cepi-students ${collapsed ? 'hidden' : ''}">${rows}</div></section>`;
     }).join('') || '<div class="cepi-empty">Nenhum resultado para os filtros informados.</div>';
     target.querySelectorAll('[data-end-assignment]').forEach(button => button.onclick = () => endAssignment(button.dataset.endAssignment));
@@ -420,7 +420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     target.querySelectorAll('[data-remove-tutor]').forEach(button => button.onclick = () => removeTutor(button.dataset.removeTutor));
     target.querySelectorAll('[data-toggle-tutor]').forEach(button => button.onclick = () => {
       const tutorId = button.dataset.toggleTutor;
-      if (collapsedTutorIds.has(tutorId)) collapsedTutorIds.delete(tutorId); else collapsedTutorIds.add(tutorId);
+      if (expandedTutorIds.has(tutorId)) expandedTutorIds.delete(tutorId); else expandedTutorIds.add(tutorId);
       renderTutoring();
     });
     target.querySelectorAll('[data-new-cepi-form]').forEach(button => button.onclick = () => openAttendanceForm(button.dataset.newCepiForm));
@@ -971,6 +971,7 @@ document.addEventListener('DOMContentLoaded', () => {
   cepiNav.onclick = () => { showCepiHome(); modal.classList.remove('hidden'); };
   document.getElementById('backToCepi').onclick = showCepiHome;
   document.getElementById('openTutoring').onclick = async () => {
+    expandedTutorIds.clear();
     document.getElementById('cepiTitle').textContent = 'Tutoria';
     document.getElementById('cepiSubtitle').textContent = 'Tutores e tutorandos, inclusive entre turmas diferentes.';
     document.getElementById('cepiHome').classList.add('hidden');
