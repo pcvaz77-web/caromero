@@ -420,14 +420,17 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const selectedTeacherIds = form => [...form.querySelectorAll('[data-cepi-person-id][aria-pressed="true"]')].map(button=>button.dataset.cepiPersonId);
   const validTeacherSelection = ids => ids.length>=1 && new Set(ids).size===ids.length && ids.every(id=>groupTeachers.some(item=>item.user_id===id && ['teacher','coordinator','school_admin'].includes(item.role)));
-  const laudoStudentsForClasses = classIds => students.filter(item=>item.enrollment_status==='active' && classIds.includes(item.class_id) && window.studentHasPositiveLaudo?.(item.has_report));
+  const adaptationStudentsForClasses = classIds => students.filter(item=>item.enrollment_status==='active' && classIds.includes(item.class_id)).sort((a,b)=>{
+    const priority=item=>window.studentHasPositiveLaudo?.(item.has_report)?0:(window.decodeObservationValues?.(item.has_report)||[]).length?1:2;
+    return priority(a)-priority(b)||a.full_name.localeCompare(b.full_name,'pt-BR',{numeric:true,sensitivity:'base'});
+  });
   function adaptationSetupFields(classIds,selectedStudents,selectedTeachers) {
-    const eligible=laudoStudentsForClasses(classIds);
+    const eligible=adaptationStudentsForClasses(classIds);
     const people=groupTeachers.filter(item=>['teacher','coordinator','school_admin'].includes(item.role));
     const picker=(kind,title,summary,items)=>`<div class="cepi-adapt-setup-group"><p>${title}</p><details class="cepi-person-picker" data-adapt-picker="${kind}"><summary>${summary}</summary><div class="cepi-person-picker-content"><input type="search" aria-label="Buscar ${kind==='students'?'aluno':'pessoa'} pelo nome" placeholder="Buscar pelo nome"><div class="cepi-person-options">${items}</div></div></details></div>`;
-    const studentOptions=eligible.map(item=>`<button type="button" data-cepi-adapt-option="${esc(item.id)}" data-adapt-kind="students" aria-pressed="${selectedStudents.has(item.id)?'true':'false'}"><span>${esc(item.full_name)}<small>${esc(labelClass(item.class_id))}</small></span><span aria-hidden="true" class="cepi-person-check">${selectedStudents.has(item.id)?'✓':''}</span></button>`).join('');
+    const studentOptions=eligible.map(item=>{const observations=window.decodeObservationValues?.(item.has_report)||[];return `<button type="button" data-cepi-adapt-option="${esc(item.id)}" data-adapt-kind="students" aria-pressed="${selectedStudents.has(item.id)?'true':'false'}"><span>${esc(item.full_name)}<small>${esc(labelClass(item.class_id))}${observations.length?` · ${esc(observations.join(', '))}`:' · Sem marcador'}</small></span><span aria-hidden="true" class="cepi-person-check">${selectedStudents.has(item.id)?'✓':''}</span></button>`;}).join('');
     const teacherOptions=people.map(item=>`<button type="button" data-cepi-adapt-option="${esc(item.user_id)}" data-adapt-kind="teachers" aria-pressed="${selectedTeachers.has(item.user_id)?'true':'false'}"><span>${esc(item.full_name)}<small>${esc(({teacher:'Professor(a)',coordinator:'Coordenador(a)',school_admin:'Administrador(a)'})[item.role])}</small></span><span aria-hidden="true" class="cepi-person-check">${selectedTeachers.has(item.user_id)?'✓':''}</span></button>`).join('');
-    return `<fieldset class="cepi-test-people cepi-adapt-setup"><legend>Prova adaptada escrita</legend>${eligible.length?`${picker('students',`Alunos com laudo das turmas escolhidas · ${eligible.length} disponível(is)`,`Escolher alunos · ${eligible.filter(item=>selectedStudents.has(item.id)).length} selecionado(s)`,studentOptions)}${picker('teachers','Responsáveis pelas questões adaptadas',`Escolher pessoas · ${people.filter(item=>selectedTeachers.has(item.user_id)).length} selecionada(s)`,teacherOptions)}<small>Escolha os alunos e ao menos um responsável para a versão escrita. Os responsáveis da prova principal continuam independentes.</small>`:'<p>Nenhum aluno do filtro “Com laudo” nas turmas selecionadas.</p>'}</fieldset>`;
+    return `<fieldset class="cepi-test-people cepi-adapt-setup"><legend>Prova adaptada escrita</legend>${eligible.length?`${picker('students',`Alunos das turmas escolhidas · ${eligible.length} disponível(is)`,`Escolher alunos · ${eligible.filter(item=>selectedStudents.has(item.id)).length} selecionado(s)`,studentOptions)}${picker('teachers','Responsáveis pelas questões adaptadas',`Escolher pessoas · ${people.filter(item=>selectedTeachers.has(item.user_id)).length} selecionada(s)`,teacherOptions)}<small>Você pode selecionar qualquer aluno ativo destas turmas, com ou sem laudo ou outro marcador. Os alunos com observações aparecem primeiro. Escolha ao menos um responsável se marcar alunos.</small>`:'<p>Nenhum aluno ativo nas turmas selecionadas.</p>'}</fieldset>`;
   }
   const selectedAdaptationIds = (root,kind) => [...root.querySelectorAll(`[data-cepi-adapt-option][data-adapt-kind="${kind}"][aria-pressed="true"]`)].map(button=>button.dataset.cepiAdaptOption);
   function bindAdaptationPicker(root,onToggle=()=>{}) {
@@ -471,7 +474,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('cepiWorkspaceNew').classList.add('hidden');
     const setup=adaptationSetup(test);
     const classIds=(test.class_ids||[]).filter(id=>classes.some(item=>item.id===id&&!item.archived_at));
-    $('cepiWorkspaceContent').innerHTML=`<form id="cepiAdaptationSetupForm" class="cepi-workspace-form"><h4>Configurar prova adaptada · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Alunos do filtro “Com laudo” nas turmas desta prova. Essa seleção não altera a prova principal nem seus responsáveis.</p>${adaptationSetupFields(classIds,new Set(setup?.student_ids||[]),new Set(setup?.teacher_ids||[]))}<p id="cepiAdaptationSetupStatus" role="status"></p><div class="actions"><button type="button" class="btn secondary" id="cepiAdaptationSetupCancel">Cancelar</button><button type="submit" class="btn primary">Salvar configuração</button></div></form>`;
+    $('cepiWorkspaceContent').innerHTML=`<form id="cepiAdaptationSetupForm" class="cepi-workspace-form"><h4>Configurar prova adaptada · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Selecione os alunos que precisam da prova adaptada nas turmas desta prova, mesmo sem laudo ou marcador. A seleção não altera a prova principal.</p>${adaptationSetupFields(classIds,new Set(setup?.student_ids||[]),new Set(setup?.teacher_ids||[]))}<p id="cepiAdaptationSetupStatus" role="status"></p><div class="actions"><button type="button" class="btn secondary" id="cepiAdaptationSetupCancel">Cancelar</button><button type="submit" class="btn primary">Salvar configuração</button></div></form>`;
     const form=$('cepiAdaptationSetupForm');
     bindAdaptationPicker(form);
     $('cepiAdaptationSetupCancel').onclick=renderTests;
@@ -557,7 +560,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     function syncAdaptationFields() {
       const classIds=readClassSelection();
-      const eligible=new Set(laudoStudentsForClasses(classIds).map(item=>item.id));
+      const eligible=new Set(adaptationStudentsForClasses(classIds).map(item=>item.id));
       selectedAdaptStudentIds=new Set([...selectedAdaptStudentIds].filter(id=>eligible.has(id)));
       if(!eligible.size)selectedAdaptTeacherIds.clear();
       $('cepiAdaptationSetupFields').innerHTML=adaptationSetupFields(classIds,selectedAdaptStudentIds,selectedAdaptTeacherIds);
