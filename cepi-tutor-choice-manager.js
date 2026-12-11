@@ -23,7 +23,11 @@ document.addEventListener('DOMContentLoaded', () => {
     .cepi-choice-link-actions .cepi-activate{background:linear-gradient(125deg,#1ab77c,#0a9569)}
     .cepi-choice-link-actions .cepi-delete{background:linear-gradient(125deg,#ee5c62,#c92c42)}
     .cepi-choice-qr{padding:15px;background:white;display:inline-block;margin-top:12px;border-radius:10px}
-    .cepi-choice-qr .btn{margin-left:8px}.cepi-choice-qr svg{max-width:100%;height:auto}
+    .cepi-choice-qr svg{max-width:100%;height:auto}
+    .cepi-choice-qr-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:14px}
+    .cepi-choice-qr-actions .btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;margin:0;padding:9px 14px;text-decoration:none;font-weight:700}
+    .cepi-choice-qr-actions .cepi-qr-download{background:#e9f2ff;color:#245db8;border:1px solid #c9dcf9}
+    .cepi-choice-qr-actions .cepi-qr-print{background:linear-gradient(125deg,#6455dd,#8739dc);color:#fff;border:0}
     @media(max-width:640px){.cepi-choice-grid{grid-template-columns:1fr}.cepi-choice-link-actions .btn{flex:1 1 42%}}
   `;
   document.head.appendChild(style);
@@ -39,10 +43,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const membership=window.getActiveSchoolMembership?.();
     const schoolName=printBranding?.school_name||membership?.schools?.name||membership?.name||'Escola';
     const logo=(data,alt)=>/^data:image\/(?:png|jpeg|webp);base64,/i.test(data||'')?`<img src="${esc(data)}" alt="${alt}">`:'';
-    printWindow.onload=()=>{printWindow.focus();printWindow.print();};
     printWindow.document.open();
     printWindow.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>QR Code · ${esc(link.label)}</title><style>@page{size:A4;margin:18mm}body{font-family:Arial,sans-serif;color:#18304c;text-align:center;margin:0}.header{display:grid;grid-template-columns:80px 1fr 80px;align-items:center;gap:12px;border-bottom:2px solid #2f69ae;padding-bottom:18px}.header img{max-width:78px;max-height:75px;object-fit:contain}.header small{display:block;font-size:12px;margin:4px}.header strong{display:block;font-size:19px;margin-top:8px}h1{font-size:28px;margin:36px 0 10px}.subtitle{font-size:17px;color:#425b76}.qr{margin:28px auto}.qr svg{width:105mm;height:105mm}.instruction{font-size:20px;font-weight:700;margin:12px 0}.link{font-size:13px;overflow-wrap:anywhere;color:#2a5b92}.footer{font-size:11px;color:#72849a;margin-top:28px}</style></head><body><div class="header"><div>${logo(printBranding?.school_logo_data,'Logo da escola')}</div><div><small>${esc(printBranding?.state_name||'')}</small><small>${esc(printBranding?.department_name||'')}</small><strong>${esc(schoolName)}</strong></div><div>${logo(printBranding?.state_logo_data,'Logo do estado')}</div></div><h1>Escolha seu tutor</h1><p class="subtitle">${esc(link.label)}</p><div class="qr">${svg}</div><p class="instruction">Escaneie o QR Code para escolher seu tutor.</p><p class="link">${esc(choiceUrl(link.token))}</p><p class="footer">SISTEMA CARÔMETRO · TUTORIA</p></body></html>`);
     printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
   }
   function showQr(container,url){
     container.innerHTML='';
@@ -50,12 +55,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const qr=window.qrcode(0,'M');qr.addData(url);qr.make();
     container.innerHTML=qr.createSvgTag(5,4);
     container.querySelector('svg')?.setAttribute('aria-label','QR Code do link para escolher tutor');
+    const actions=document.createElement('div');actions.className='cepi-choice-qr-actions';
     const download=document.createElement('a');download.href=qr.createDataURL(5,4);
-    download.download='qr-escolha-tutor.gif';download.textContent='Baixar QR Code';
-    download.style.cssText='display:block;margin-top:10px;font-weight:800;color:#236fae';
-    container.appendChild(download);
-    const print=document.createElement('button');print.className='btn secondary';print.type='button';print.dataset.print=container.dataset.qrDisplay;
-    print.textContent='Imprimir QR Code';container.appendChild(print);
+    download.download='qr-escolha-tutor.gif';download.className='btn cepi-qr-download';download.textContent='Baixar QR Code';
+    actions.appendChild(download);
+    const print=document.createElement('button');print.className='btn cepi-qr-print';print.type='button';print.dataset.print=container.dataset.qrDisplay;
+    print.textContent='Imprimir QR Code';actions.appendChild(print);container.appendChild(actions);
   }
   function renderLinks(){
     by('cepiChoiceLinks').innerHTML=links.length?links.map(link=>{
