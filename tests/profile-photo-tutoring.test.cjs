@@ -2,6 +2,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const root = path.resolve(__dirname,'..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
 
@@ -23,4 +24,16 @@ test('cada pessoa só envia ou remove arquivos da própria pasta', () => {
   assert.match(migration,/profile_photos_insert_own[\s\S]*?storage\.foldername\(name\)\)\[1\]=auth\.uid\(\)::text/);
   assert.match(migration,/profile_photos_delete_own[\s\S]*?storage\.foldername\(name\)\)\[1\]=auth\.uid\(\)::text/);
   assert.match(migration,/profiles_avatar_path_own_user/);
+});
+
+test('a foto do perfil continua funcionando quando a navegação troca o ícone', () => {
+  const source = read('student-edit-improvements.js');
+  const functionSource = source.slice(source.indexOf('  const renderProfilePhoto ='),source.indexOf('  const refreshProfilePhoto ='));
+  const mark = {replaceChildren(){this.textContent='';},textContent:''};
+  const render = vm.runInNewContext(`${functionSource}\nrenderProfilePhoto`,{
+    document:{getElementById:id => id==='profileInitial'?mark:null},
+    profileButton:{querySelector:() => null}
+  });
+  assert.doesNotThrow(() => render(null,'Teste 02'));
+  assert.equal(mark.textContent,'T');
 });

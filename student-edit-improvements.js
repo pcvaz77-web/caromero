@@ -50,6 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
   profileDrawer.id = 'profileDrawer';
   profileDrawer.className = 'profile-drawer';
   profileDrawer.innerHTML = `<div class="profile-drawer-head"><div><p class="eyebrow">Minha conta</p><h2>Meu Perfil</h2></div><button type="button" class="close" id="closeProfileDrawer" aria-label="Fechar">×</button></div><form id="profileForm" class="profile-form"><h3 class="profile-section-title">Dados do perfil</h3><p class="profile-section-description">Atualize seu nome, e-mail ou senha.</p><div class="profile-user"><div class="profile-user-mark" id="profileInitial">U</div><div><b id="profileCurrentName">Usuário</b><div class="meta" id="profileCurrentEmail"></div></div></div><div class="field"><label for="profileName">Nome</label><input id="profileName" autocomplete="name" required maxlength="100"></div><div class="field"><label for="profileEmail">E-mail</label><input id="profileEmail" type="email" autocomplete="email" required></div><div class="field"><label for="profilePassword">Nova senha</label><input id="profilePassword" type="password" autocomplete="new-password" minlength="8" placeholder="Deixe em branco para manter a atual"><div class="meta">Mínimo de 8 caracteres.</div></div><button class="btn primary full profile-save" type="submit">Salvar dados do perfil</button></form><div class="profile-drawer-footer"><span class="profile-footer-label">Sessão</span><button type="button" class="btn danger-outline full" id="profileSignOut">Sair da conta</button></div>`;
+  profileButton.addEventListener('click', () => {
+    document.getElementById('profileBackdrop')?.classList.remove('hidden');
+    profileDrawer.classList.add('open');
+  });
   profileDrawer.querySelector('#profilePassword').closest('.field').insertAdjacentHTML('beforebegin', '<div class="field"><label for="profileCurrentPassword">Senha atual</label><input id="profileCurrentPassword" type="password" autocomplete="current-password" placeholder="Informe para trocar a senha"></div>');
   profileDrawer.querySelector('.profile-user').insertAdjacentHTML('afterend', `<div class="profile-photo-actions"><input id="profilePhotoFile" type="file" accept="image/*" hidden><button id="profileChoosePhoto" class="btn secondary" type="button">Escolher foto</button><button id="profileOpenCamera" class="btn secondary" type="button">Usar câmera</button></div><div id="profileCameraPanel" class="profile-camera-panel hidden"><video id="profileCameraVideo" autoplay muted playsinline></video><div class="profile-photo-actions"><button id="profileCapturePhoto" class="btn primary" type="button">Tirar foto</button><button id="profileCancelCamera" class="btn secondary" type="button">Cancelar</button></div></div><p id="profilePhotoStatus" class="meta" role="status"></p>`);
   const profileBackdrop = document.createElement('div');
@@ -70,14 +74,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const mark = document.getElementById('profileInitial');
     const navAvatar = profileButton.querySelector('.profile-nav-avatar');
     mark.replaceChildren();
-    navAvatar.querySelector('img')?.remove();
-    navAvatar.classList.toggle('has-photo',!!path);
+    navAvatar?.querySelector('img')?.remove();
+    navAvatar?.classList.toggle('has-photo',!!path);
     if (path) {
       const url = db.storage.from('profile-photos').getPublicUrl(path).data.publicUrl;
       const image = document.createElement('img'); image.src = url; image.alt = 'Foto do perfil';
       mark.appendChild(image);
       const navImage = image.cloneNode(); navImage.alt = '';
-      navAvatar.appendChild(navImage);
+      navAvatar?.appendChild(navImage);
     } else mark.textContent = (name || 'U').trim().charAt(0).toUpperCase();
   };
   const refreshProfilePhoto = async () => {
@@ -161,9 +165,16 @@ document.addEventListener('DOMContentLoaded', () => {
     profileBackdrop.classList.add('hidden');
   };
   const openProfileDrawer = async () => {
-    const { data: { user: signedInUser } } = await db.auth.getUser();
-    if (!signedInUser) return;
-    const { data: currentProfile } = await db.from('profiles').select('full_name,email,avatar_path').eq('id', signedInUser.id).maybeSingle();
+    profileBackdrop.classList.remove('hidden');
+    profileDrawer.classList.add('open');
+    let signedInUser, currentProfile;
+    try {
+      ({data:{user:signedInUser}} = await db.auth.getUser());
+      if (!signedInUser) { photoStatus('Sessão encerrada. Entre novamente.'); return; }
+      const result = await db.from('profiles').select('full_name,email,avatar_path').eq('id', signedInUser.id).maybeSingle();
+      currentProfile = result.data;
+      if (result.error) photoStatus('Não foi possível carregar a foto do perfil agora.');
+    } catch { photoStatus('Não foi possível carregar os dados do perfil agora.'); return; }
     const fullName = currentProfile?.full_name?.trim() || signedInUser.user_metadata?.full_name?.trim() || signedInUser.email?.split('@')[0] || '';
     const currentEmail = signedInUser.email || currentProfile?.email || '';
     document.getElementById('profileName').value = fullName;
@@ -174,9 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('profileCurrentEmail').textContent = currentEmail;
     currentAvatarPath = currentProfile?.avatar_path || null;
     renderProfilePhoto(currentAvatarPath,fullName || currentEmail);
-    photoStatus('');
-    profileBackdrop.classList.remove('hidden');
-    profileDrawer.classList.add('open');
+    if (currentProfile) photoStatus('');
   };
   profileButton.onclick = openProfileDrawer;
   document.getElementById('closeProfileDrawer').onclick = closeProfileDrawer;
