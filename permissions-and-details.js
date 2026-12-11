@@ -601,9 +601,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const disabled = item.member_status !== 'active' || item.user_id === user?.id || !!item.can_edit_all || (!checked && actorRights[key] !== true);
       return `<label class="check"><input type="checkbox" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''} onchange="setGeneralPermission('${item.user_id}','${key}',this.checked)"> ${label}</label>`;
     }).join('');
-    const checked=!!item.can_import_siap_attendance;
-    const disabled=item.member_status!=='active'||item.user_id===user?.id||(!checked&&actorRights.can_import_siap_attendance!==true);
-    return basics+`<label class="check"><input type="checkbox" ${checked?'checked':''} ${disabled?'disabled':''} onchange="setSiapImportPermission('${item.user_id}',this.checked)"> Gerenciar capturas de frequência e notas do SIAP</label>`;
+    return basics;
   }
   function delegatedOccurrenceChecks(item, actorRights) {
     return [
@@ -627,6 +625,25 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   async function openPermissions() {
     const request = ++permissionOpenRequest, viewerId = user?.id, schoolId = window.getActiveSchoolId?.();
+    const permissionsModal = document.getElementById('permissionsModal');
+    const scrollContainer = permissionsModal?.querySelector('.form');
+    const wasOpen = !!permissionsModal && !permissionsModal.classList.contains('hidden');
+    const previousScrollTop = wasOpen ? scrollContainer?.scrollTop || 0 : 0;
+    const previousSearch = wasOpen ? document.getElementById('permissionSearch')?.value || '' : '';
+    const expandedSections = wasOpen
+      ? [...(document.querySelectorAll?.('#permissionsList details') || [])].map(section => section.open) : [];
+    const restorePosition = () => {
+      if (!wasOpen) return;
+      document.querySelectorAll?.('#permissionsList details').forEach((section, index) => {
+        if (index < expandedSections.length) section.open = expandedSections[index];
+      });
+      const searchInput = document.getElementById('permissionSearch');
+      if (searchInput) {
+        searchInput.value = previousSearch;
+        window.filterPermissionUsers?.(previousSearch);
+      }
+      if (scrollContainer) scrollContainer.scrollTop = previousScrollTop;
+    };
     const stillCurrent = () => request === permissionOpenRequest && !!viewerId && viewerId === user?.id
       && schoolId === window.getActiveSchoolId?.() && window.canAccessPermissionsNav()
       && !document.getElementById('app').classList.contains('hidden');
@@ -638,7 +655,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Não deixe um clique aparentemente sem resposta enquanto a confirmação
     // do vínculo chega pela rede. A abertura definitiva continua dependente
     // de stillCurrent() e das mesmas checagens de permissão abaixo.
-    showPermissionsLoadState('Carregando permissões…');
+    if (!wasOpen) showPermissionsLoadState('Carregando permissões…');
     try {
     // Fonte única: a mesma checagem comercial (window.counselorCanManage,
     // que já delega para can_manage_class_counselors(target_school_id) em
@@ -693,6 +710,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
       bindMemberAccountActions();
       document.getElementById('permissionsModal').classList.remove('hidden');
+      restorePosition();
       return;
     }
     const schoolPermissionMap = await loadSchoolPermissions(membership.school_id);
@@ -716,7 +734,7 @@ document.addEventListener('DOMContentLoaded', () => {
       let access = `<div class="member-access"><span class="member-status ${active ? 'active' : 'suspended'}">${active ? 'Acesso ativo' : 'Acesso suspenso'}</span>${admin ? '' : `<button type="button" class="btn secondary" data-member-id="${esc(item.member_id)}" data-member-status="${active ? 'suspended' : 'active'}" data-member-email="${esc(email)}">${active ? 'Suspender' : 'Reativar'}</button><button type="button" class="btn danger-outline" data-remove-member-id="${esc(item.member_id)}" data-remove-member-email="${esc(email)}">Remover da escola</button>`}</div>`;
       if (!isCoordinator(item) && !item.is_secretary) access += `<label class="check"><input type="checkbox" ${item.can_publish_family_entry_attendance ? 'checked' : ''} ${active ? '' : 'disabled'} onchange="setFamilyEntryAttendancePermission('${item.member_id}',this.checked)"> Enviar frequência de entrada aos cards</label>`;
       if (item.is_secretary) return `<article class="perm ${active ? '' : 'member-suspended'}" data-permission-scope="advanced" data-search="${esc(`${name} ${email}`.toLowerCase())}"><div class="permission-user"><b>${esc(name)}</b><div class="meta">${esc(email)} · Secretaria</div></div><div class="permission-primary">${check(item,'can_edit_all','Liberar todas as permissões disponíveis',false)}</div>${access}<div class="permission-basic">${check(item,'can_add_students','Pode adicionar',false)}${check(item,'can_delete_students','Pode excluir',false)}${check(item,'can_view_class_summary','Visualizar Painel da Turma',false)}${schoolDailyAttendanceCheck(item)}${notificationCheck(item)}</div><details class="coordinator-right-group"><summary>Cadastro, gestão, uniforme e ocorrências</summary><div class="edit-rights">${check(item,'can_edit_photo','Editar somente foto',false)}${check(item,'can_edit_name','Editar somente nome',false)}${check(item,'can_edit_guardian_contact','Editar dados do responsável',false)}${check(item,'can_edit_class','Editar somente mudança de turma',false)}${check(item,'can_edit_report','Pode editar observações do aluno',false)}${check(item,'can_manage_observation_options','Gerenciar opções de observação',false)}${check(item,'can_invite_teachers','Convidar professores',false)}${check(item,'can_manage_member_permissions','Gerenciar professores',false)}${check(item,'can_view_uniform','Visualizar Uniforme',false)}${check(item,'can_edit_uniform','Editar Uniforme e material',false)}${check(item,'can_mark_all_uniform_received','Marcar todos como receberam',false)}${occCheck(item,occMap,'can_view_occurrences','Visualizar Ocorrências')}${occCheck(item,occMap,'can_register_occurrences','Registrar Ocorrência')}${occCheck(item,occMap,'can_edit_occurrences','Editar ocorrências da escola')}${occCheck(item,occMap,'can_delete_occurrences','Excluir ocorrências da escola')}</div></details><div class="meta">Secretaria nunca pode ser indicada como conselheiro de turma.</div></article>`;
-      if (!isCoordinator(item)) return `<article class="perm ${active ? '' : 'member-suspended'}" data-permission-scope="general" data-search="${esc(`${name} ${email}`.toLowerCase())}"><div class="permission-user"><b>${esc(name)}</b><div class="meta">${esc(email)} · Acesso de professor(a)</div></div><div class="permission-basic">${check(item,'can_add_students','Pode adicionar',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_edit_students','Pode editar e excluir',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_edit_guardian_contact','Editar dados do responsável',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_view_class_summary','Visualizar Painel da Turma',false).replace('setUserPermission','setGeneralPermission')}<label class="check"><input type="checkbox" ${item.can_import_siap_attendance?'checked':''} ${active?'':'disabled'} onchange="setSiapImportPermission('${item.user_id}',this.checked)"> Gerenciar capturas de frequência e notas do SIAP</label>${occCheck(item,occMap,'can_edit_occurrences','Editar ocorrências que registrou')}${occCheck(item,occMap,'can_delete_occurrences','Excluir ocorrências que registrou')}</div>${access}</article>`;
+      if (!isCoordinator(item)) return `<article class="perm ${active ? '' : 'member-suspended'}" data-permission-scope="general" data-search="${esc(`${name} ${email}`.toLowerCase())}"><div class="permission-user"><b>${esc(name)}</b><div class="meta">${esc(email)} · Acesso de professor(a)</div></div><div class="permission-basic">${check(item,'can_add_students','Pode adicionar',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_edit_students','Pode editar e excluir',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_edit_guardian_contact','Editar dados do responsável',false).replace('setUserPermission','setGeneralPermission')}${check(item,'can_view_class_summary','Visualizar Painel da Turma',false).replace('setUserPermission','setGeneralPermission')}${occCheck(item,occMap,'can_edit_occurrences','Editar ocorrências que registrou')}${occCheck(item,occMap,'can_delete_occurrences','Excluir ocorrências que registrou')}</div>${access}</article>`;
       return `<article class="perm ${active ? '' : 'member-suspended'}" data-permission-scope="advanced" data-search="${esc(`${name} ${email}`.toLowerCase())}"><div class="permission-user"><b>${esc(name)}</b><div class="meta">${esc(email)}${admin ? ' · Administrador principal' : ' · Coordenador'}</div></div><div class="permission-primary">${check(item,'can_edit_all','Editar tudo',admin)}</div>${access}<div class="permission-basic">${check(item,'can_add_students','Pode adicionar',admin)}${check(item,'can_delete_students','Pode excluir',admin)}${check(item,'can_view_class_summary','Visualizar Painel da Turma',admin)}${yearCheck(item,admin)}</div><details class="coordinator-right-group"><summary>Cadastro, gestão, uniforme e ocorrências</summary><div class="edit-rights">${check(item,'can_edit_photo','Editar somente foto',admin)}${check(item,'can_edit_name','Editar somente nome',admin)}${check(item,'can_edit_guardian_contact','Editar dados do responsável',admin)}${check(item,'can_edit_class','Editar somente mudança de turma',admin)}${check(item,'can_edit_report','Pode editar observações do aluno',admin)}${check(item,'can_manage_observation_options','Gerenciar opções de observação',admin)}<span class="meta">Pode convidar professores, coordenadores e secretários</span>${check(item,'can_manage_member_permissions','Gerenciar permissões de professores',admin)}${check(item,'can_view_uniform','Visualizar Uniforme',admin)}${check(item,'can_edit_uniform','Editar Uniforme e material',admin)}${check(item,'can_mark_all_uniform_received','Marcar todos como receberam',admin)}${check(item,'can_manage_counselors','Gerenciar conselheiros de turma',admin)}${occCheck(item,occMap,'can_view_occurrences','Visualizar Ocorrências')}${occCheck(item,occMap,'can_register_occurrences','Registrar Ocorrência')}${occCheck(item,occMap,'can_edit_occurrences','Editar ocorrências da escola')}${occCheck(item,occMap,'can_delete_occurrences','Excluir ocorrências da escola')}</div></details></article>`;
     }).join('');
     const coordinatorManager = `<section class="coordinator-management"><div><b>Coordenadores</b><div class="meta">Escolha usuários cadastrados e libere permissões avançadas somente para eles.</div></div><button id="openCoordinators" type="button" class="btn secondary">Gerenciar coordenadores</button></section>`;
@@ -770,6 +788,7 @@ document.addEventListener('DOMContentLoaded', () => {
     searchInput.onkeyup = () => window.filterPermissionUsers(searchInput.value);
     document.getElementById('permissionSearchForm').onsubmit = event => { event.preventDefault(); window.filterPermissionUsers(searchInput.value); };
     document.getElementById('permissionsModal').classList.remove('hidden');
+    restorePosition();
     } catch (error) {
       if (request === permissionOpenRequest && viewerId === user?.id && !document.getElementById('app')?.classList.contains('hidden')) {
         showPermissionsLoadState('Não foi possível carregar as permissões agora.', true);

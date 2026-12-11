@@ -10,6 +10,7 @@ const classroom = fs.readFileSync(path.join(root, 'classroom-mapping.js'), 'utf8
 const migration = fs.readFileSync(path.join(root, 'supabase/migrations/130_counselor_attendance_priority.sql'), 'utf8');
 const teacherAccessMigration = fs.readFileSync(path.join(root, 'supabase/migrations/156_teacher_siap_any_class.sql'), 'utf8');
 const grades = fs.readFileSync(path.join(root, 'siap-grades.js'), 'utf8');
+const nativeTeacherAccess = fs.readFileSync(path.join(root, 'supabase/migrations/272_teacher_class_panel_siap_native_access.sql'), 'utf8');
 
 test('Painel da Turma mantém só a configuração de frequência', () => {
   assert.doesNotMatch(permissions, /> Usar Frequência Assistida</);
@@ -28,8 +29,12 @@ test('código legado da captura conserva as restrições de turma e escola', () 
   assert.match(attendance, /isGeneralTeacher/);
   assert.match(attendance, /getActiveSchoolRole\?\.\(\) === 'teacher'/);
   assert.doesNotMatch(attendance, /counselorRightsForClass\?\.\(classId\)/);
-  assert.match(attendance, /isGeneralTeacher\(\) && permission\?\.can_import_siap_attendance===true && !!classId/);
-  assert.match(grades, /getActiveSchoolRole\?\.\(\) === 'teacher' && permission\?\.can_import_siap_attendance===true && !!classId/);
+  assert.match(attendance, /isGeneralTeacher\(\) && !!classId/);
+  assert.match(grades, /getActiveSchoolRole\?\.\(\) === 'teacher' && !!classId/);
+  assert.doesNotMatch(attendance, /permission\?\.can_import_siap_attendance===true/);
+  assert.doesNotMatch(grades, /permission\?\.can_import_siap_attendance===true/);
+  assert.match(nativeTeacherAccess, /sm\.status = 'active' and sm\.role = 'teacher'/);
+  assert.doesNotMatch(nativeTeacherAccess, /p\.can_import_siap_attendance=true/);
   assert.doesNotMatch(grades, /counselorRightsForClass/);
   assert.match(attendance, /captureClassId/);
   assert.match(attendance, /não pertence à turma/);

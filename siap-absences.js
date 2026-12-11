@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return Number.isNaN(date.getTime())?'':new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'}).format(date);
   };
   const schoolId = () => window.getActiveSchoolId?.() || null;
-  const canCapture = classId => window.getActiveSchoolRole?.() === 'teacher' && permission?.can_import_siap_attendance===true && !!classId && !!schoolId();
+  const canCapture = classId => window.getActiveSchoolRole?.() === 'teacher' && !!classId && !!schoolId();
   let rows = [];
   let snapshot = null;
   let targetClassId = null;
