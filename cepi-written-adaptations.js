@@ -172,13 +172,10 @@
     const sourceById=new Map(sourceRows().map(item=>[item.id,item]));
     const lastQuestion=questions.at(-1);
     const initialSubject=lastQuestion?.subject||sourceById.get(lastQuestion?.source_question_id)?.subject||subjectChoices[0]||'';
-    let unlockedSubjectIndex=Math.max(0,...questions.map(item=>subjectChoices.indexOf(item.subject||sourceById.get(item.source_question_id)?.subject)).filter(index=>index>=0));
     $('[data-adapt-content]').innerHTML=`<form class="cepi-adapt-form"><div class="cepi-adapt-actions"><button class="btn secondary" type="button" data-adapt-back>← Versões da prova</button></div><p class="cepi-adapt-hint">Escreva uma questão de cada vez. Salve para avançar; a quantidade por disciplina é livre. Ao terminar, finalize a prova para avisar que está pronta para impressão.</p><div class="cepi-adapt-fields"><label>Nome da versão<input name="title" maxlength="160" required value="${esc(version?.title||'Prova adaptada escrita')}"></label><label>Aluno (opcional)<select name="student_id"><option value="">Preencher nome à mão</option>${students.map(item=>`<option value="${esc(item.id)}" ${version?.student_id===item.id?'selected':''}>${esc(item.full_name)} · ${esc(className(item.class_id))}</option>`).join('')}</select></label><label>Tamanho da fonte<select name="font_size">${[12,14,16,18,20].map(size=>`<option value="${size}" ${Number(version?.font_size||14)===size?'selected':''}>${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-wide">Orientações para o aluno<textarea name="instructions" maxlength="1500" rows="3" placeholder="Leia as questões e responda nos espaços indicados.">${esc(version?.instructions||'Leia as questões e responda nos espaços indicados.')}</textarea></label></div><div class="cepi-adapt-step"><strong data-adapt-progress></strong><span data-adapt-counts></span><label>Disciplina<select name="subject" required>${subjectChoices.map(item=>`<option value="${esc(item)}" ${item===initialSubject?'selected':''}>${esc(item)}</option>`).join('')}</select></label></div><div class="cepi-adapt-questions" data-adapt-current></div><div class="cepi-adapt-actions"><button class="btn secondary" type="button" data-adapt-previous>← Questão anterior</button><button class="btn primary" type="submit" data-adapt-save>Salvar questão e ir para a próxima</button><button class="btn secondary" type="button" data-adapt-next-subject>Finalizar disciplina e ir para a próxima</button><button class="btn secondary" type="button" data-adapt-finish>Finalizar prova adaptada</button><button class="btn secondary" type="button" data-adapt-reopen hidden>Reabrir edição</button></div></form>`;
     const form=$('.cepi-adapt-form');
     const current=form.querySelector('[data-adapt-current]');
     const subject=form.elements.subject;
-    const updateSubjectOptions=()=>[...subject.options].forEach((option,index)=>{option.disabled=index>unlockedSubjectIndex;});
-    updateSubjectOptions();
     const renderCurrent=()=>{
       const saved=questions[currentIndex]||null;
       const source=sourceById.get(saved?.source_question_id);
@@ -203,7 +200,6 @@
     form.querySelector('[data-adapt-back]').onclick=list;
     form.querySelector('[data-adapt-previous]').onclick=()=>{if(currentIndex>0){currentIndex--;renderCurrent();status('');}};
     subject.onchange=()=>{
-      if(subject.selectedIndex>unlockedSubjectIndex){subject.selectedIndex=unlockedSubjectIndex;status('Use “Finalizar disciplina e ir para a próxima” para avançar.');}
       form.querySelector('[data-adapt-next-subject]').hidden=!!version?.ready_at||subject.selectedIndex>=subject.options.length-1;
       form.querySelector('[data-adapt-finish]').hidden=!!version?.ready_at||subject.selectedIndex<subject.options.length-1;
     };
@@ -211,8 +207,6 @@
       if(saving||subject.selectedIndex>=subject.options.length-1)return;
       if(current.querySelector('[data-prompt-editor]').innerText.trim())return status('Salve a questão atual antes de mudar de disciplina.');
       const next=subject.selectedIndex+1;
-      unlockedSubjectIndex=Math.max(unlockedSubjectIndex,next);
-      updateSubjectOptions();
       currentIndex=questions.length;
       renderCurrent();subject.selectedIndex=next;subject.onchange();
       status(`Disciplina ${subject.value} selecionada. Continue lançando as questões.`);
@@ -234,10 +228,11 @@
       if(!form.reportValidity())return;
       saving=true;status('Finalizando e avisando a coordenação…');
       const fields=new FormData(form);
-      const result=await db.from('cepi_written_adaptations').update({title:String(fields.get('title')).trim(),student_id:fields.get('student_id')||null,font_size:Number(fields.get('font_size')),instructions:String(fields.get('instructions')||'').trim(),ready_at:new Date().toISOString()}).eq('school_id',context.schoolId).eq('id',version.id).select('*').single();
+      const result=await db.from('cepi_written_adaptations').update({title:String(fields.get('title')).trim(),student_id:fields.get('student_id')||null,font_size:Number(fields.get('font_size')),instructions:String(fields.get('instructions')||'').trim(),ready_at:new Date().toISOString()}).eq('school_id',context.schoolId).eq('id',version.id).eq('updated_at',version.updated_at).is('ready_at',null).select('*');
       saving=false;
       if(result.error)return status(result.error.message||'Não foi possível finalizar.');
-      version=result.data;await refresh();list();status('Prova adaptada pronta para impressão. A coordenação foi notificada.');
+      if(!result.data?.length)return status('Outra pessoa alterou a prova. Volte à lista, abra a versão atualizada e confira antes de finalizar.');
+      version=result.data[0];await refresh();list();status('Prova adaptada pronta para impressão. A coordenação foi notificada.');
     };
     form.onsubmit=async event=>{
       event.preventDefault();
@@ -251,15 +246,36 @@
       const fields=new FormData(form);
       const prior=questions[currentIndex];
       const item={source_question_id:prior?.source_question_id||null,subject:subject.value,prompt,prompt_html:cleanPromptHtml(editor.innerHTML),response_lines:lines,include_images:prior?.include_images||false};
-      const nextQuestions=[...questions];nextQuestions[currentIndex]=item;
-      const payload={school_id:context.schoolId,test_id:context.test.id,student_id:fields.get('student_id')||null,title:String(fields.get('title')).trim(),instructions:String(fields.get('instructions')||'').trim(),font_size:Number(fields.get('font_size')),questions:nextQuestions};
+      const metadata={student_id:fields.get('student_id')||null,title:String(fields.get('title')).trim(),instructions:String(fields.get('instructions')||'').trim(),font_size:Number(fields.get('font_size'))};
       saving=true;form.querySelector('[data-adapt-save]').disabled=true;status('Salvando questão…');
       try{
-        const result=version
-          ? await db.from('cepi_written_adaptations').update(payload).eq('school_id',context.schoolId).eq('id',version.id).select('*').single()
-          : await db.from('cepi_written_adaptations').insert({...payload,created_by:context.userId}).select('*').single();
-        if(result.error)throw result.error;
-        version=result.data;questions=nextQuestions;currentIndex=Math.min(currentIndex+1,questions.length);renderCurrent();status('Questão salva. Continue na próxima ou finalize a prova.');
+        let savedVersion,saveIndex=currentIndex;
+        if(!version){
+          const result=await db.from('cepi_written_adaptations').insert({school_id:context.schoolId,test_id:context.test.id,...metadata,questions:[item],created_by:context.userId}).select('*').single();
+          if(result.error)throw result.error;
+          savedVersion=result.data;saveIndex=0;
+        }else{
+          const original=version;
+          const changedMetadata=Object.fromEntries(Object.entries(metadata).filter(([key,value])=>value!==original[key]));
+          let base=version;
+          for(let attempt=0;attempt<3;attempt++){
+            if(base.ready_at)throw new Error('A prova foi finalizada por outra pessoa. Reabra a lista antes de editar.');
+            if(Object.keys(changedMetadata).some(key=>base[key]!==original[key]))throw new Error('Os dados da prova mudaram em outra sessão. Reabra a versão antes de salvar.');
+            const currentQuestions=[...(base.questions||[])];
+            if(prior && JSON.stringify(currentQuestions[currentIndex])!==JSON.stringify(prior))throw new Error('Esta questão foi editada por outra pessoa. Reabra a versão antes de alterar.');
+            saveIndex=prior?currentIndex:currentQuestions.length;
+            currentQuestions[saveIndex]=item;
+            if(currentQuestions.length>300)throw new Error('A versão escrita chegou ao limite técnico de 300 questões.');
+            const result=await db.from('cepi_written_adaptations').update({questions:currentQuestions,...changedMetadata}).eq('school_id',context.schoolId).eq('id',base.id).eq('updated_at',base.updated_at).is('ready_at',null).select('*');
+            if(result.error)throw result.error;
+            if(result.data?.length){savedVersion=result.data[0];break;}
+            const latest=await db.from('cepi_written_adaptations').select('*').eq('school_id',context.schoolId).eq('id',base.id).single();
+            if(latest.error)throw latest.error;
+            base=latest.data;
+          }
+          if(!savedVersion)throw new Error('A prova recebeu outras alterações. Tente salvar novamente.');
+        }
+        version=savedVersion;questions=savedVersion.questions.map(entry=>({...entry}));currentIndex=Math.min(saveIndex+1,questions.length);renderCurrent();status('Questão salva. Continue na próxima ou finalize a prova.');
       }catch(error){status(error.message||'Não foi possível salvar.');form.querySelector('[data-adapt-save]').disabled=false;}
       finally{saving=false;}
     };
