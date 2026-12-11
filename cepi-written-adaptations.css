@@ -26,6 +26,8 @@
 .cepi-adapt-question-heading>div{display:flex;gap:7px;flex-wrap:wrap}
 .cepi-adapt-questions{display:grid;gap:12px}
 .cepi-adapt-questions article{padding:15px;border:1px solid #d6e0f0;border-radius:12px;background:#fbfcff}
+.cepi-adapt-own-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#18345c}
+.cepi-adapt-own-heading .btn{flex:none}
 .cepi-adapt-include{display:flex;align-items:center;gap:9px;font-weight:800;color:#18345c}
 .cepi-adapt-include input,.cepi-adapt-check input{width:18px;min-height:18px;height:18px;accent-color:#3966c9}
 .cepi-adapt-question-fields{display:grid;gap:12px;margin-top:12px}

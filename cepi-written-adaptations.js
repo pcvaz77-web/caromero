@@ -104,9 +104,10 @@
       editor.focus();const selection=window.getSelection();selection.removeAllRanges();selection.addRange(savedRange);
       document.execCommand(name,false,null);remember(editor);status('');
     };
-    form.querySelectorAll('[data-source-id]').forEach(row=>{
+    form.querySelectorAll('[data-adapt-question]:not([data-editor-ready])').forEach(row=>{
+      row.setAttribute('data-editor-ready','');
       const textarea=row.querySelector('[name="prompt"]');
-      const existing=selected.get(row.dataset.sourceId);
+      const existing=row.hasAttribute('data-own-index')?selected.own[Number(row.dataset.ownIndex)]:selected.bySource.get(row.dataset.sourceId);
       const wrapper=document.createElement('div');wrapper.className='cepi-adapt-editor-wrap';
       wrapper.innerHTML=`<div class="cepi-adapt-editor-title">Enunciado para esta versão</div><div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><select data-format="family" aria-label="Fonte"><option>Arial</option><option>Calibri</option><option>Verdana</option><option>Times New Roman</option></select><button type="button" data-format="smaller" aria-label="Diminuir fonte">A−</button><select data-format="size" aria-label="Tamanho da fonte"><option value="">Tamanho</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size} pt</option>`).join('')}</select><button type="button" data-format="larger" aria-label="Aumentar fonte">A＋</button><span class="cepi-adapt-toolbar-divider"></span><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><span class="cepi-adapt-toolbar-divider"></span>${colorMenu('color','Cor das letras',palette,'Cor original')}${colorMenu('highlight','Marca-texto',highlights,'Sem cor')}<span class="cepi-adapt-toolbar-divider"></span><button type="button" data-format="justifyLeft" aria-label="Alinhar à esquerda">☰</button><button type="button" data-format="justifyCenter" aria-label="Centralizar">≡</button><button type="button" data-format="justifyRight" aria-label="Alinhar à direita">☷</button><button type="button" data-format="insertUnorderedList" aria-label="Lista com marcadores">• ≡</button></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado" data-placeholder="Digite o enunciado adaptado aqui"></div><small class="cepi-adapt-editor-hint">Digite normalmente. Selecione uma palavra ou trecho para mudar a fonte, a cor ou o marca-texto. Use “Cor original” e “Sem cor” para desfazer essas cores.</small>`;
       textarea.closest('label').replaceWith(wrapper);
@@ -157,13 +158,37 @@
       });
     });
   }
+  function ownQuestionMarkup(saved,index) {
+    return `<article data-adapt-question data-own-index="${index}"><div class="cepi-adapt-own-heading"><strong>Questão adaptada própria</strong><button class="btn secondary" type="button" data-adapt-remove-own>Remover questão</button></div><div class="cepi-adapt-question-fields"><label>Componente curricular<input name="subject" maxlength="120" required placeholder="Ex.: Língua Portuguesa" value="${esc(saved?.subject||'')}"></label><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Digite o enunciado adaptado aqui">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label></div></div></article>`;
+  }
   function form(version=null) {
     if(!sameSchool())return status('A escola ativa mudou. Abra Meu CEPI novamente.');
-    const selected=new Map((version?.questions||[]).map(item=>[item.source_question_id,item]));
+    const selected={bySource:new Map((version?.questions||[]).filter(item=>item.source_question_id).map(item=>[item.source_question_id,item])),own:(version?.questions||[]).filter(item=>!item.source_question_id)};
     const students=allowedStudents();
     const rows=sourceRows();
-    $('[data-adapt-content]').innerHTML=`<form class="cepi-adapt-form"><div class="cepi-adapt-actions"><button class="btn secondary" type="button" data-adapt-back>← Versões da prova</button></div><p class="cepi-adapt-hint">Escolha as questões da prova original e escreva como elas aparecerão na versão adaptada. As alternativas e o gabarito da prova comum não são copiados. Você pode reduzir o número de questões e ajustar o espaço de resposta.</p><div class="cepi-adapt-fields"><label>Nome da versão<input name="title" maxlength="160" required value="${esc(version?.title||'Prova adaptada escrita')}"></label><label>Aluno (opcional)<select name="student_id"><option value="">Preencher nome à mão</option>${students.map(item=>`<option value="${esc(item.id)}" ${version?.student_id===item.id?'selected':''}>${esc(item.full_name)} · ${esc(className(item.class_id))}</option>`).join('')}</select></label><label>Tamanho da fonte<select name="font_size">${[12,14,16,18,20].map(size=>`<option value="${size}" ${Number(version?.font_size||14)===size?'selected':''}>${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-wide">Orientações para o aluno<textarea name="instructions" maxlength="1500" rows="3" placeholder="Leia as questões e responda nos espaços indicados.">${esc(version?.instructions||'Leia as questões e responda nos espaços indicados.')}</textarea></label></div><div class="cepi-adapt-question-heading"><h3>Questões escritas</h3><div><button class="btn secondary" type="button" data-adapt-all>Selecionar todas</button><button class="btn secondary" type="button" data-adapt-none>Desmarcar todas</button></div></div><div class="cepi-adapt-questions">${rows.map(q=>{const saved=selected.get(q.id);return `<article data-source-id="${esc(q.id)}"><label class="cepi-adapt-include"><input type="checkbox" name="include" ${version?(saved?'checked':''):'checked'}> Usar questão ${q.number} · ${esc(q.subject)}</label><div class="cepi-adapt-question-fields"><details><summary>Ver questão original</summary><p>${esc(originalPrompt(q))}</p></details><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Escreva a pergunta que o aluno responderá à mão">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label><label class="cepi-adapt-check"><input name="include_images" type="checkbox" ${saved?.include_images===false?'':'checked'}> Incluir imagens da questão original</label></div></div></article>`;}).join('')}</div><div class="cepi-adapt-actions"><button class="btn primary" type="submit">Salvar versão escrita</button></div></form>`;
+    const own=selected.own.length?selected.own:rows.length?[]:[null];
+    $('[data-adapt-content]').innerHTML=`<form class="cepi-adapt-form"><div class="cepi-adapt-actions"><button class="btn secondary" type="button" data-adapt-back>← Versões da prova</button></div><p class="cepi-adapt-hint">Crie questões próprias para a prova adaptada ou aproveite questões da prova original. As alternativas e o gabarito da prova comum não são copiados. Você pode reduzir o número de questões e ajustar o espaço de resposta.</p><div class="cepi-adapt-fields"><label>Nome da versão<input name="title" maxlength="160" required value="${esc(version?.title||'Prova adaptada escrita')}"></label><label>Aluno (opcional)<select name="student_id"><option value="">Preencher nome à mão</option>${students.map(item=>`<option value="${esc(item.id)}" ${version?.student_id===item.id?'selected':''}>${esc(item.full_name)} · ${esc(className(item.class_id))}</option>`).join('')}</select></label><label>Tamanho da fonte<select name="font_size">${[12,14,16,18,20].map(size=>`<option value="${size}" ${Number(version?.font_size||14)===size?'selected':''}>${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-wide">Orientações para o aluno<textarea name="instructions" maxlength="1500" rows="3" placeholder="Leia as questões e responda nos espaços indicados.">${esc(version?.instructions||'Leia as questões e responda nos espaços indicados.')}</textarea></label></div><div class="cepi-adapt-question-heading"><h3>Questões escritas</h3><div><button class="btn secondary" type="button" data-adapt-all>Selecionar todas da original</button><button class="btn secondary" type="button" data-adapt-none>Desmarcar todas da original</button></div></div><div class="cepi-adapt-questions">${rows.map(q=>{const saved=selected.bySource.get(q.id);return `<article data-source-id="${esc(q.id)}"><label class="cepi-adapt-include"><input type="checkbox" name="include" ${version?(saved?'checked':''):'checked'}> Usar questão ${q.number} · ${esc(q.subject)}</label><div class="cepi-adapt-question-fields"><details><summary>Ver questão original</summary><p>${esc(originalPrompt(q))}</p></details><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Escreva a pergunta que o aluno responderá à mão">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label><label class="cepi-adapt-check"><input name="include_images" type="checkbox" ${saved?.include_images===false?'':'checked'}> Incluir imagens da questão original</label></div></div></article>`;}).join('')}</div><div class="cepi-adapt-actions"><button class="btn primary" type="submit">Salvar versão escrita</button></div></form>`;
     const form=$('.cepi-adapt-form');
+    form.querySelectorAll('[data-source-id]').forEach(row=>row.setAttribute('data-adapt-question',''));
+    const ownContainer=document.createElement('div');
+    ownContainer.className='cepi-adapt-questions';
+    ownContainer.dataset.adaptOwnQuestions='';
+    ownContainer.innerHTML=own.map((item,index)=>ownQuestionMarkup(item,index)).join('');
+    form.querySelector('.cepi-adapt-questions').after(ownContainer);
+    const addOwn=document.createElement('button');
+    addOwn.type='button';addOwn.className='btn secondary';addOwn.textContent='＋ Adicionar questão adaptada';
+    ownContainer.after(addOwn);
+    addOwn.onclick=()=>{
+      const index=selected.own.length;
+      selected.own.push(null);
+      ownContainer.insertAdjacentHTML('beforeend',ownQuestionMarkup(null,index));
+      installQuestionEditors(form,selected);
+      ownContainer.lastElementChild.querySelector('[data-prompt-editor]')?.focus();
+    };
+    ownContainer.onclick=event=>{
+      const button=event.target.closest('[data-adapt-remove-own]');
+      if(button)button.closest('[data-adapt-question]').remove();
+    };
     installQuestionEditors(form,selected);
     form.querySelector('[data-adapt-back]').onclick=list;
     form.querySelector('[data-adapt-all]').onclick=()=>form.querySelectorAll('[name="include"]').forEach(input=>input.checked=true);
@@ -172,14 +197,17 @@
       event.preventDefault();
       if(!sameSchool())return status('A escola ativa mudou. Abra Meu CEPI novamente.');
       const fields=new FormData(form);
-      const questionRows=[...form.querySelectorAll('[data-source-id]')].filter(node=>node.querySelector('[name="include"]').checked).map(node=>({
-        source_question_id:node.dataset.sourceId,
+      const questionRows=[...form.querySelectorAll('[data-adapt-question]')].filter(node=>!node.hasAttribute('data-source-id')||node.querySelector('[name="include"]').checked).map(node=>({
+        source_question_id:node.dataset.sourceId||null,
+        ...(node.hasAttribute('data-own-index')?{subject:node.querySelector('[name="subject"]').value.trim()}:{}),
         prompt:node.querySelector('[data-prompt-editor]').innerText.trim(),
         prompt_html:cleanPromptHtml(node.querySelector('[data-prompt-editor]').innerHTML),
         response_lines:Number(node.querySelector('[name="response_lines"]').value),
-        include_images:node.querySelector('[name="include_images"]').checked
+        include_images:node.querySelector('[name="include_images"]')?.checked||false
       }));
       if(!questionRows.length)return status('Selecione pelo menos uma questão.');
+      if(questionRows.length>99)return status('A versão escrita pode ter até 99 questões.');
+      if(questionRows.some(item=>!item.source_question_id && (item.subject.length<2||item.subject.length>120)))return status('Informe o componente curricular das questões próprias.');
       if(questionRows.some(item=>item.prompt.length<3 || item.prompt.length>30000 || !Number.isInteger(item.response_lines) || item.response_lines<2 || item.response_lines>20))return status('Confira os enunciados e o número de linhas de cada questão selecionada.');
       const submit=form.querySelector('[type="submit"]');submit.disabled=true;status('Salvando versão escrita…');
       const payload={school_id:context.schoolId,test_id:context.test.id,student_id:fields.get('student_id')||null,title:String(fields.get('title')).trim(),instructions:String(fields.get('instructions')||'').trim(),font_size:Number(fields.get('font_size')),questions:questionRows};
@@ -199,17 +227,17 @@
     const popup=window.open('','_blank');
     if(!popup)return status('Permita a janela de impressão para esta ação.');
     const questionsById=new Map(sourceRows().map(item=>[item.id,item]));
-    const missing=version.questions.some(item=>!questionsById.has(item.source_question_id));
+    const missing=version.questions.some(item=>item.source_question_id&&!questionsById.has(item.source_question_id));
     if(missing){popup.close();return status('Uma questão original não está mais disponível. Confira a versão antes de imprimir.');}
     const student=allowedStudents().find(item=>item.id===version.student_id);
     if(version.student_id&&!student){popup.close();return status('O aluno vinculado não está ativo nesta turma. Edite a versão antes de imprimir.');}
     const logo=(value,label)=>value?`<img src="${esc(value)}" alt="${label}">`:'';
     const rows=version.questions.map((item,index)=>{
       const source=questionsById.get(item.source_question_id);
-      const holder=document.createElement('div');holder.innerHTML=rich().render(source.statement,context.schoolId);
+      const holder=document.createElement('div');holder.innerHTML=source?rich().render(source.statement,context.schoolId):'';
       const images=item.include_images?[...holder.querySelectorAll('img')].map(image=>image.outerHTML).join(''):'';
       const ruled=Array.from({length:item.response_lines},()=>'<div class="response-line"></div>').join('');
-      return `<section class="question"><h2>Questão ${index+1} · ${esc(source.subject)}</h2><div class="prompt">${cleanPromptHtml(item.prompt_html||esc(item.prompt).replace(/\n/g,'<br>'))}</div>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
+      return `<section class="question"><h2>Questão ${index+1} · ${esc(source?.subject||item.subject||"Componente curricular")}</h2><div class="prompt">${cleanPromptHtml(item.prompt_html||esc(item.prompt).replace(/\n/g,'<br>'))}</div>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
     }).join('');
     const studentLabel=student?esc(student.full_name):'________________________________________';
     const classLabel=student?esc(className(student.class_id)):'________________';
@@ -224,7 +252,7 @@
   async function open(options) {
     setup();context=options;modal.classList.remove('hidden');
     $('[data-adapt-content]').textContent='Carregando versões escritas…';status('');
-    try{await refresh();list();$('[data-adapt-close]').focus();}
+    try{await refresh();if(versions.length)list();else form();$('[data-adapt-close]').focus();}
     catch(error){$('[data-adapt-content]').textContent='Não foi possível abrir as provas adaptadas.';status(error.message||'Tente novamente.');}
   }
   window.CepiWrittenAdaptations={open};

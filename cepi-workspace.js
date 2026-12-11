@@ -298,7 +298,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const test=activeTests().find(item=>item.id===id);
     if(!test || !canAdaptWrittenTest(test) || !ensureContext())return;
     const rows=testQuestions(test);
-    if(!rows.length){message('Cadastre ao menos uma questão na prova original para criar a versão adaptada.');return;}
     window.CepiWrittenAdaptations?.open({schoolId,test,setup:adaptationSetup(test),questions:rows,students,classes,header:examHeader,userId});
   }
   function nextStep(test) {
