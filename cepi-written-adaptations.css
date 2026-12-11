@@ -17,12 +17,17 @@
 .cepi-adapt-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .cepi-adapt-empty,.cepi-adapt-hint{padding:14px;border-radius:10px;background:#f2f6fc;color:#405574;line-height:1.5}
 .cepi-adapt-form{display:grid;gap:16px}
+.cepi-adapt-form [hidden]{display:none!important}
 .cepi-adapt-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .cepi-adapt-fields label,.cepi-adapt-question-fields label{display:grid;gap:6px;color:#203555;font-weight:750}
 .cepi-adapt-fields input,.cepi-adapt-fields select,.cepi-adapt-fields textarea,.cepi-adapt-question-fields input,.cepi-adapt-question-fields textarea{width:100%;min-height:42px;padding:9px 11px;border:1px solid #c5d3e6;border-radius:9px;background:#fff;color:#182b49;font:inherit}
 .cepi-adapt-wide{grid-column:1/-1}
 .cepi-adapt-question-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .cepi-adapt-question-heading h3{margin:0;color:#18345c}
+.cepi-adapt-step{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 14px;border:1px solid #d6e0f0;border-radius:10px;background:#f5f8fe;color:#203555}
+.cepi-adapt-step [data-adapt-counts]{flex:1;min-width:180px;color:#52627c;font-size:13px}
+.cepi-adapt-step label{display:grid;gap:4px;min-width:190px;font-weight:750}
+.cepi-adapt-step select{min-height:40px;padding:8px;border:1px solid #c5d3e6;border-radius:8px;background:#fff;color:#182b49;font:inherit}
 .cepi-adapt-question-heading>div{display:flex;gap:7px;flex-wrap:wrap}
 .cepi-adapt-questions{display:grid;gap:12px}
 .cepi-adapt-questions article{padding:15px;border:1px solid #d6e0f0;border-radius:12px;background:#fbfcff}
