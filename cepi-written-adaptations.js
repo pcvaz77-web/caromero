@@ -57,15 +57,20 @@
       const tag=node.tagName;
       if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','IMG','FORM','INPUT','BUTTON','LINK'].includes(tag))return;
       if(tag==='BR'){parent.append(document.createElement('br'));return;}
-      const allowed={B:'strong',STRONG:'strong',I:'em',EM:'em',U:'u',SPAN:'span',DIV:'div',P:'p'};
+      const allowed={B:'strong',STRONG:'strong',I:'em',EM:'em',U:'u',SPAN:'span',FONT:'span',DIV:'div',P:'p',UL:'ul',OL:'ol',LI:'li'};
       const element=allowed[tag]?document.createElement(allowed[tag]):document.createDocumentFragment();
       if(element.nodeType===Node.ELEMENT_NODE){
         const size=node.style.fontSize.match(/^(1[2-9]|2[0-8])(px|pt)$/);
-        const color=allowedColor(node.style.color);
+        const color=allowedColor(node.style.color || (tag==='FONT'?node.getAttribute('color'):''));
         const highlight=allowedColor(node.style.backgroundColor);
+        const family=({Arial:'Arial',Calibri:'Calibri',Verdana:'Verdana','Times New Roman':'Times New Roman'})[node.style.fontFamily.replace(/["']/g,'')];
+        const alignValue=node.style.textAlign||node.getAttribute('align')||'';
+        const align=['left','center','right','justify'].includes(alignValue)?alignValue:'';
         if(size)element.style.fontSize=`${size[1]}${size[2]}`;
         if(color)element.style.color=color;
         if(highlight)element.style.backgroundColor=highlight;
+        if(family)element.style.fontFamily=family;
+        if(align)element.style.textAlign=align;
       }
       [...node.childNodes].forEach(child=>clean(child,element));
       parent.append(element);
@@ -74,6 +79,9 @@
     return output.innerHTML;
   }
   function installQuestionEditors(form,selected) {
+    const palette=[['#111111','Preto'],['#2563eb','Azul'],['#dc2626','Vermelho'],['#15803d','Verde'],['#7c3aed','Roxo'],['#ea580c','Laranja']];
+    const highlights=[['#fff176','Amarelo'],['#bbf7d0','Verde'],['#bfdbfe','Azul'],['#fecaca','Rosa'],['#e9d5ff','Lilás']];
+    const colorMenu=(kind,label,choices,reset)=>`<details class="cepi-adapt-color-menu" data-color-menu="${kind}"><summary><span class="cepi-adapt-color-icon" data-color-preview="${kind}" style="--chosen:${kind==='color'?'#111111':'#ffffff'}">${kind==='color'?'A':'▰'}</span><span>${label}<small data-color-name="${kind}">${reset}</small></span>⌄</summary><div class="cepi-adapt-palette"><button type="button" data-color-choice="${kind}" data-value="reset">${reset}</button>${choices.map(([hex,name])=>`<button type="button" data-color-choice="${kind}" data-value="${hex}"><span class="cepi-adapt-swatch" style="background:${hex}"></span>${name}</button>`).join('')}<label>Outra cor <input type="color" data-custom-color="${kind}" value="${kind==='color'?'#2563eb':'#fff176'}"></label></div></details>`;
     let savedRange=null;
     const remember=editor=>{
       const selection=window.getSelection();
@@ -83,7 +91,7 @@
     };
     const apply=(editor,tag,property,value)=>{
       if(!savedRange || savedRange.collapsed || !editor.contains(savedRange.commonAncestorContainer)){
-        status('Selecione o trecho do enunciado que deseja formatar.');return;
+        status('Digite o enunciado e selecione o trecho que deseja formatar.');return;
       }
       const selection=window.getSelection(),wrapper=document.createElement(tag);
       if(property)wrapper.style[property]=value;
@@ -91,11 +99,16 @@
       selection.removeAllRanges();const range=document.createRange();range.selectNodeContents(wrapper);selection.addRange(range);savedRange=range.cloneRange();
       editor.focus();status('');
     };
+    const command=(editor,name)=>{
+      if(!savedRange || !editor.contains(savedRange.commonAncestorContainer)){status('Clique no enunciado antes de formatar.');return;}
+      editor.focus();const selection=window.getSelection();selection.removeAllRanges();selection.addRange(savedRange);
+      document.execCommand(name,false,null);remember(editor);status('');
+    };
     form.querySelectorAll('[data-source-id]').forEach(row=>{
       const textarea=row.querySelector('[name="prompt"]');
       const existing=selected.get(row.dataset.sourceId);
       const wrapper=document.createElement('div');wrapper.className='cepi-adapt-editor-wrap';
-      wrapper.innerHTML=`<div class="cepi-adapt-editor-title">Enunciado para esta versão</div><div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><label>Tamanho <select data-format="size"><option value="">Selecione</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-color-control">Cor das letras <input type="color" data-format="color" value="#17233a" aria-label="Cor das letras"><output data-color-label="color">#17233A</output></label><label class="cepi-adapt-color-control">Marca-texto <input type="color" data-format="highlight" value="#fff176" aria-label="Cor do marca-texto"><output data-color-label="highlight">#FFF176</output></label></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado" data-placeholder="Digite o enunciado adaptado aqui"></div><small class="cepi-adapt-editor-hint">Digite normalmente. Para formatar, selecione uma palavra ou trecho e use os botões acima.</small>`;
+      wrapper.innerHTML=`<div class="cepi-adapt-editor-title">Enunciado para esta versão</div><div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><select data-format="family" aria-label="Fonte"><option>Arial</option><option>Calibri</option><option>Verdana</option><option>Times New Roman</option></select><button type="button" data-format="smaller" aria-label="Diminuir fonte">A−</button><select data-format="size" aria-label="Tamanho da fonte"><option value="">Tamanho</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size} pt</option>`).join('')}</select><button type="button" data-format="larger" aria-label="Aumentar fonte">A＋</button><span class="cepi-adapt-toolbar-divider"></span><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><span class="cepi-adapt-toolbar-divider"></span>${colorMenu('color','Cor das letras',palette,'Cor original')}${colorMenu('highlight','Marca-texto',highlights,'Sem cor')}<span class="cepi-adapt-toolbar-divider"></span><button type="button" data-format="justifyLeft" aria-label="Alinhar à esquerda">☰</button><button type="button" data-format="justifyCenter" aria-label="Centralizar">≡</button><button type="button" data-format="justifyRight" aria-label="Alinhar à direita">☷</button><button type="button" data-format="insertUnorderedList" aria-label="Lista com marcadores">• ≡</button></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado" data-placeholder="Digite o enunciado adaptado aqui"></div><small class="cepi-adapt-editor-hint">Digite normalmente. Selecione uma palavra ou trecho para mudar a fonte, a cor ou o marca-texto. Use “Cor original” e “Sem cor” para desfazer essas cores.</small>`;
       textarea.closest('label').replaceWith(wrapper);
       const editor=wrapper.querySelector('[data-prompt-editor]');
       editor.innerHTML=cleanPromptHtml(existing?.prompt_html||esc(existing?.prompt||'').replace(/\n/g,'<br>'));
@@ -109,17 +122,38 @@
         control.addEventListener('pointerdown',()=>remember(editor));
         if(control.tagName==='BUTTON'){
           control.addEventListener('mousedown',event=>event.preventDefault());
-          control.onclick=()=>apply(editor,{bold:'strong',italic:'em',underline:'u'}[control.dataset.format]);
+          control.onclick=()=>{
+            const kind=control.dataset.format;
+            if(['justifyLeft','justifyCenter','justifyRight','insertUnorderedList'].includes(kind)){command(editor,kind);return;}
+            if(kind==='smaller'||kind==='larger'){
+              const sizes=[12,14,16,18,20,24,28],select=wrapper.querySelector('[data-format="size"]');
+              const current=Number(select.value)||14,next=sizes[Math.max(0,Math.min(sizes.length-1,sizes.indexOf(current)+(kind==='larger'?1:-1)))];
+              select.value=String(next);apply(editor,'span','fontSize',`${next}pt`);return;
+            }
+            apply(editor,{bold:'strong',italic:'em',underline:'u'}[kind]);
+          };
         }else control.onchange=()=>{
           const kind=control.dataset.format;
-          if(kind==='color'||kind==='highlight'){
-            const label=wrapper.querySelector(`[data-color-label="${kind}"]`);
-            label.textContent=control.value.toUpperCase();
-            label.style.borderBottomColor=control.value;
-            control.closest('label').classList.add('cepi-adapt-color-chosen');
-          }
-          apply(editor,'span',kind==='size'?'fontSize':kind==='color'?'color':'backgroundColor',kind==='size'?`${control.value}pt`:control.value);
+          if(kind==='size'&&!control.value)return;
+          apply(editor,'span',kind==='size'?'fontSize':'fontFamily',kind==='size'?`${control.value}pt`:control.value);
         };
+      });
+      const chooseColor=(kind,value,name)=>{
+        const reset=value==='reset',color=reset?(kind==='color'?'#111111':'#ffffff'):value;
+        const menu=wrapper.querySelector(`[data-color-menu="${kind}"]`);
+        menu.querySelector(`[data-color-preview="${kind}"]`).style.setProperty('--chosen',color);
+        menu.querySelector(`[data-color-name="${kind}"]`).textContent=name;
+        menu.querySelectorAll('[data-color-choice]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.value===value)));
+        menu.open=false;
+        apply(editor,'span',kind==='color'?'color':'backgroundColor',color);
+      };
+      wrapper.querySelectorAll('[data-color-choice]').forEach(button=>{
+        button.addEventListener('pointerdown',()=>remember(editor));
+        button.onclick=()=>chooseColor(button.dataset.colorChoice,button.dataset.value,button.textContent.trim());
+      });
+      wrapper.querySelectorAll('[data-custom-color]').forEach(input=>{
+        input.addEventListener('pointerdown',()=>remember(editor));
+        input.onchange=()=>chooseColor(input.dataset.customColor,input.value,input.value.toUpperCase());
       });
     });
   }
