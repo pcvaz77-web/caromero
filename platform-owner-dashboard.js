@@ -79,6 +79,7 @@
             <button type="button" data-platform-page="siap"><span class="platform-nav-icon">✦</span>Assistente SIAP</button>
             <button type="button" data-platform-page="communications"><span class="platform-nav-icon">✉</span>Comunicações</button>
             <button type="button" data-platform-page="tutorials"><span class="platform-nav-icon">▶</span>Tutoriais</button>
+            <button type="button" data-platform-page="calendar"><span class="platform-nav-icon">▦</span>Atualizar calendário</button>
             <button type="button" data-platform-page="plans"><span class="platform-nav-icon">☆</span>Planos</button>
             <button type="button" data-platform-page="contacts"><span class="platform-nav-icon">♧</span>Responsáveis</button>
             <button type="button" data-platform-page="audit"><span class="platform-nav-icon">◷</span>Auditoria</button>
@@ -170,6 +171,7 @@
               <div id="platformCommunicationsRoot"></div>
             </section>
             <section class="platform-page" data-platform-section="tutorials"><div id="platformTutorialsRoot"></div></section>
+            <section class="platform-page" data-platform-section="calendar"><div class="platform-page-heading"><div><h3>Atualizar calendário escolar</h3><p>Publique um calendário único para todas as escolas do Carômetro.</p></div></div><section class="platform-panel"><div class="platform-panel-head"><h4>Documento do calendário</h4></div><div class="platform-panel-body"><label for="platformCalendarFile">Selecione um PDF do SIAP ou arquivo CSV</label><input id="platformCalendarFile" type="file" accept=".pdf,.csv,application/pdf,text/csv"><p class="platform-calendar-import-notice">O PDF precisa conter os 12 meses com as datas, marcação dos dias letivos, totais por mês e semestre e uma legenda que associe cada cor ao seu significado. Use um PDF com texto selecionável, como o gerado pelo SIAP. Como alternativa, use CSV com as colunas data;descricao;cor;dia_letivo e uma linha para cada dia do ano. Arquivos digitalizados sem texto ou com informações incompletas serão recusados. Confira a prévia antes de publicar.</p><p id="platformCalendarCurrent" role="status"></p><div id="platformCalendarPreview" class="platform-calendar-preview" role="status"></div><button id="platformCalendarPublish" class="btn primary" type="button" disabled>Publicar para todas as escolas</button></div></section></section>
             <section class="platform-page" data-platform-section="plans"><div class="platform-page-heading"><div><h3>Planos</h3><p>Catálogo comercial configurado no banco.</p></div><div class="platform-sales-actions"><button id="platformPreviewPublicPlans" class="btn primary platform-sales-preview-button" type="button"><span aria-hidden="true">↗</span>Visualizar página de vendas</button><button id="platformCopyPublicPlansLink" class="btn secondary platform-copy-sales-link" type="button"><span aria-hidden="true">⧉</span>Copiar link</button></div></div><div id="platformPlansList" class="platform-plans-list"></div></section>
             <section class="platform-page" data-platform-section="contacts"><div class="platform-page-heading"><div><h3>Responsáveis pela assinatura</h3><p>Contatos comerciais independentes dos administradores escolares.</p></div></div><div id="platformBillingContactsList" class="platform-contacts-grid"></div></section>
             <section class="platform-page" data-platform-section="audit"><div class="platform-page-heading"><div><h3>Auditoria</h3><p>Operações administrativas registradas pela plataforma.</p></div></div>
@@ -297,6 +299,7 @@
     siap: ['Assistente SIAP', 'Prepare e acompanhe o produto independente.'],
     communications: ['Comunicações', 'Escolha como deseja se comunicar com os usuários do Carômetro.'],
     tutorials: ['Tutoriais', 'Configure os vídeos exibidos em Como Usar.'],
+    calendar: ['Atualizar calendário', 'Publique um calendário escolar para todas as escolas.'],
     plans: ['Planos', 'Configure o catálogo comercial da plataforma.'],
     contacts: ['Responsáveis pela assinatura', 'Gerencie os contatos comerciais das escolas.'],
     audit: ['Auditoria', 'Consulte as operações administrativas recentes.'],
@@ -331,6 +334,7 @@
     modal.querySelector('.platform-content')?.scrollTo({ top:0, behavior:'smooth' });
     if (page === 'communications') window.openPlatformCommunications?.();
     if (page === 'tutorials') window.openPlatformTutorials?.();
+    if (page === 'calendar') window.openPlatformSchoolCalendarManager?.();
     if (page === 'siap') { window.openPlatformSiapHeaderCampaign?.(); window.openPlatformSiapAnnouncement?.(); }
   }
 

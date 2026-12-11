@@ -1,11 +1,10 @@
 document.addEventListener('DOMContentLoaded', () => {
-  const data = window.CAROMETRO_SCHOOL_CALENDAR_2027;
+  let data = window.CAROMETRO_SCHOOL_CALENDAR_2027;
   const nav = document.querySelector('#app .side .nav');
   if (!data || !nav) return;
 
   const monthNames = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
   const weekdays = ['D','S','T','Q','Q','S','S'];
-  const schoolDays = new Set(data.underlinedSchoolDays);
   const holidays = {
     '01-01':'Ano Novo','02-09':'Carnaval','03-26':'Sexta-feira Santa','03-28':'Páscoa',
     '04-21':'Tiradentes','05-01':'Dia do Trabalho','05-27':'Corpus Christi',
@@ -43,10 +42,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const labelFor = date => {
     const color = data.sourceColors[date];
     const name = date.slice(5);
+    if (data.special?.[date]) return data.special[date];
+    if (data.categories) {
+      if (color) return data.categories[color] || 'Evento do calendário escolar';
+      return data.underlinedSchoolDays.includes(date) ? 'Dia letivo' : 'Sem indicação no calendário';
+    }
     if (holidays[name]) return `Feriado: ${holidays[name]}`;
     if (special[date]) return special[date];
     if (color) return categories[color]?.[0] || 'Evento do calendário escolar';
-    return schoolDays.has(date) ? 'Dia letivo' : 'Sem indicação no calendário';
+    return data.underlinedSchoolDays.includes(date) ? 'Dia letivo' : 'Sem indicação no calendário';
   };
 
   const opener = document.createElement('button');
@@ -60,14 +64,26 @@ document.addEventListener('DOMContentLoaded', () => {
   modal.className = 'modal-bg school-calendar-2027-modal hidden';
   modal.innerHTML = `<section class="modal school-calendar-2027-dialog" role="dialog" aria-modal="true" aria-labelledby="schoolCalendar2027Title">
     <header class="school-calendar-2027-head"><div><span class="school-calendar-2027-eyebrow">CARÔMETRO · REDE ESTADUAL DE GOIÁS</span><h2 id="schoolCalendar2027Title">Calendário Escolar 2027</h2><p>Consulte as datas e passe o mouse ou toque em um dia para ver seu significado.</p></div><button type="button" class="school-calendar-2027-close" aria-label="Fechar calendário">×</button></header>
-    <div class="school-calendar-2027-scroll"><div class="school-calendar-2027-summary"><div><strong>202</strong><span>dias letivos</span></div><div><strong>110</strong><span>1º semestre</span></div><div><strong>92</strong><span>2º semestre</span></div><p><b>Calendário em desenvolvimento.</b> Os dados refletem o PDF do SIAP gerado em 03/11/2026 e podem mudar.</p></div>
+    <div class="school-calendar-2027-scroll"><div class="school-calendar-2027-summary"><div><strong data-calendar-total>202</strong><span>dias letivos</span></div><div><strong data-calendar-first>110</strong><span>1º semestre</span></div><div><strong data-calendar-second>92</strong><span>2º semestre</span></div><p data-calendar-source><b>Calendário em desenvolvimento.</b> Os dados refletem o PDF do SIAP gerado em 03/11/2026 e podem mudar.</p></div>
     <div class="school-calendar-2027-selected" role="status">Selecione uma data para ver os detalhes.</div>
     <div class="school-calendar-2027-grid"></div>
-    <details class="school-calendar-2027-legend"><summary>Legenda das cores <span>Ver todas as situações</span></summary><div class="school-calendar-2027-legend-grid"></div><p>O documento usa a mesma cor amarela para avaliação externa, diagnóstica, formativa e fluência leitora. A modalidade de cada data não está identificada pelas cores.</p></details>
+    <details class="school-calendar-2027-legend"><summary>Legenda das cores <span>Ver todas as situações</span></summary><div class="school-calendar-2027-legend-grid"></div><p data-calendar-legend-note>O documento usa a mesma cor amarela para avaliação externa, diagnóstica, formativa e fluência leitora. A modalidade de cada data não está identificada pelas cores.</p></details>
     </div></section>`;
   document.body.append(modal);
   const grid = modal.querySelector('.school-calendar-2027-grid');
-  for (let month = 0; month < 12; month++) {
+  function renderCalendar(sourceName) {
+    const schoolDays=new Set(data.underlinedSchoolDays);
+    const total=data.totalSchoolDays ?? 202;
+    modal.querySelector('#schoolCalendar2027Title').textContent=`Calendário Escolar ${data.year}`;
+    modal.querySelector('.school-calendar-2027-eyebrow').textContent=data.region ? `CARÔMETRO · ${data.region}` : 'CARÔMETRO · REDE ESTADUAL DE GOIÁS';
+    modal.querySelector('[data-calendar-total]').textContent=total;
+    modal.querySelector('[data-calendar-first]').textContent=data.firstSemester ?? 110;
+    modal.querySelector('[data-calendar-second]').textContent=data.secondSemester ?? 92;
+    if (sourceName) modal.querySelector('[data-calendar-source]').textContent=`Calendário publicado pela plataforma a partir de ${sourceName}.`;
+    modal.querySelector('[data-calendar-legend-note]').textContent=data.legendNote || 'O documento usa a mesma cor amarela para diferentes avaliações. A modalidade de cada data não está identificada apenas pela cor.';
+    modal.querySelector('.school-calendar-2027-selected').textContent='Selecione uma data para ver os detalhes.';
+    grid.replaceChildren();
+    for (let month = 0; month < 12; month++) {
     const yearMonth = String(month + 1).padStart(2, '0');
     const offset = new Date(data.year, month, 1).getDay();
     const length = new Date(data.year, month + 1, 0).getDate();
@@ -81,12 +97,23 @@ document.addEventListener('DOMContentLoaded', () => {
       cells += `<button type="button" class="school-calendar-2027-day${dayType}" data-date="${date}" data-tip="${escapeHtml(label)}" aria-label="${day} de ${monthNames[month]}: ${escapeHtml(label)}" style="${color ? `--source-color:${color}` : ''}">${day}</button>`;
     }
     grid.insertAdjacentHTML('beforeend', `<section class="school-calendar-2027-month"><div class="school-calendar-2027-month-head"><h3>${monthNames[month]}</h3><span>${data.schoolDaysByMonth[month]} dias letivos</span></div><div class="school-calendar-2027-days">${cells}</div></section>`);
-  }
+    }
   const legend = modal.querySelector('.school-calendar-2027-legend-grid');
-  legend.innerHTML = Object.values(categories).map(([label,color]) => `<div><i style="--source-color:${color}"></i><span>${escapeHtml(label)}</span></div>`).join('') + '<div><i class="school-calendar-2027-plain"></i><span>Dia letivo: número sublinhado</span></div><div><i class="school-calendar-2027-plain"></i><span>Evento não informado: sem indicação</span></div>';
+    const categoryEntries=data.categories ? Object.entries(data.categories).map(([color,label])=>[label,color]) : Object.values(categories);
+    legend.innerHTML = categoryEntries.map(([label,color]) => `<div><i style="--source-color:${color}"></i><span>${escapeHtml(label)}</span></div>`).join('') + '<div><i class="school-calendar-2027-plain"></i><span>Dia letivo: número sublinhado</span></div><div><i class="school-calendar-2027-plain"></i><span>Evento não informado: sem indicação</span></div>';
+  }
+  renderCalendar();
+
+  async function loadPublishedCalendar() {
+    const {data:record,error}=await db.rpc('get_platform_school_calendar');
+    if (error) { console.warn('Calendário publicado indisponível:',error.message); return; }
+    if (record?.calendar) { data=record.calendar; renderCalendar(record.source_file_name); }
+  }
+  window.reloadPlatformSchoolCalendar=loadPublishedCalendar;
 
   const close = () => modal.classList.add('hidden');
-  opener.addEventListener('click', () => {
+  opener.addEventListener('click', async () => {
+    await loadPublishedCalendar();
     modal.classList.remove('hidden');
     modal.querySelector('.school-calendar-2027-close').focus();
   });
