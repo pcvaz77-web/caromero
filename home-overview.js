@@ -299,8 +299,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!button) return;
     const scope = { school:schoolId(), user:user?.id };
     button.disabled = true;
-    const { error } = await db.from('home_reminders').delete().eq('id', button.dataset.reminderDelete).eq('school_id', scope.school).eq('user_id', scope.user);
+    const { data, error } = await db.from('home_reminders').delete().eq('id', button.dataset.reminderDelete).eq('school_id', scope.school).eq('user_id', scope.user).select('id');
     if (error) { button.disabled = false; toast('Não foi possível excluir o lembrete.'); return; }
+    if (!data?.length) { button.disabled = false; toast('Lembrete não encontrado ou exclusão não autorizada.'); refresh(); return; }
     refresh();
   };
   by('homeOccurrenceLeaders').onclick = () => {

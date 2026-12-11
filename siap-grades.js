@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('pt-BR', { dateStyle:'short', timeStyle:'short' }).format(date);
   };
-  const canCapture = classId => window.getActiveSchoolRole?.() === 'teacher' && permission?.can_import_siap_attendance===true && !!classId && !!window.getActiveSchoolId?.();
+  const canCapture = classId => window.getActiveSchoolRole?.() === 'teacher' && !!classId && !!window.getActiveSchoolId?.();
   const schoolId = () => window.getActiveSchoolId?.() || null;
   let batches = [];
   let entries = [];

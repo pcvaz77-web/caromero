@@ -1170,8 +1170,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!option || !confirm(`Excluir a observação “${option.label}”? Os alunos já cadastrados continuarão com esse registro até ele ser alterado.`)) return;
     const schoolId = window.getActiveSchoolId?.();
     if (!schoolId) { toast('Selecione uma escola antes de gerenciar observações.'); return; }
-    const { error } = await db.from('observation_options').delete().eq('id', option.id).eq('school_id', schoolId);
+    const { data, error } = await db.from('observation_options').delete().eq('id', option.id).eq('school_id', schoolId).select('id');
     if (error) { toast(error.message); return; }
+    if (!data?.length) { toast('Observação não encontrada ou exclusão não autorizada.'); await loadObservationOptions({ force:true }); return; }
     observations = observations.filter(item => item.id !== option.id);
     pinnedObservationLabels = new Set(observations.filter(item => item.isPinned).map(item => item.value));
     topPriorityObservationLabels = new Set(observations.filter(item => item.isTopPriority).map(item => item.value));
@@ -1299,8 +1300,9 @@ document.addEventListener('DOMContentLoaded', () => {
   window.deleteStudent = async id => {
     const student = students.find(item => item.id === id);
     const allowed = permission.role === 'admin'
-      || (!permission.is_coordinator && !permission.is_secretary && !!permission.can_edit_students)
-      || ((!!permission.is_coordinator || !!permission.is_secretary) && !!(permission.can_delete_students || permission.can_edit_all));
+      || !!permission.can_delete_students
+      || !!permission.can_edit_all
+      || (!permission.is_coordinator && !permission.is_secretary && !!permission.can_edit_students);
     if (!student || !allowed || deletingStudentId) {
       if (student && !allowed) toast('Sem permissão para excluir alunos.');
       return;

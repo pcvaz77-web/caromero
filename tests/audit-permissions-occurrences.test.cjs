@@ -7,18 +7,18 @@ const {element,deferred,flush}=require('./helpers/browser-harness.cjs');
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 const between=(source,start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
 
-test('coordenador recebe cinco checkboxes e so concede flags que possui',()=>{
+test('coordenador recebe quatro checkboxes de permissão e só concede flags que possui',()=>{
   const source=read('permissions-and-details.js');
   const context={user:{id:'actor'}};vm.createContext(context);
   vm.runInContext(between(source,'  const teacherPermissionOptions =','  let permissionOpenRequest'),context);
   context.item={user_id:'teacher',member_status:'active'};
   context.rights={can_add_students:true,can_edit_students:true,can_edit_guardian_contact:true,can_view_class_summary:true,can_import_siap_attendance:true};
   const render=()=>vm.runInContext('delegatedTeacherChecks(item,rights)',context);
-  assert.equal((render().match(/type="checkbox"/g)||[]).length,5);
+  assert.equal((render().match(/type="checkbox"/g)||[]).length,4);
   assert.doesNotMatch(render(),/disabled/);
-  context.rights={can_edit_all:true};assert.equal((render().match(/disabled/g)||[]).length,5);
-  context.item.can_add_students=true;assert.equal((render().match(/disabled/g)||[]).length,4);
-  context.item.member_status='suspended';assert.equal((render().match(/disabled/g)||[]).length,5);
+  context.rights={can_edit_all:true};assert.equal((render().match(/disabled/g)||[]).length,4);
+  context.item.can_add_students=true;assert.equal((render().match(/disabled/g)||[]).length,3);
+  context.item.member_status='suspended';assert.equal((render().match(/disabled/g)||[]).length,4);
   assert.match(source,/permission-basic.*delegatedTeacherChecks\(item, actorRights\)/);
 });
 
@@ -36,7 +36,7 @@ test('tela do coordenador usa o proprio vinculo quando diretorio retorna apenas 
   vm.runInContext(between(source,'  const teacherPermissionOptions =','  // can_manage_counselors nunca entra'),context);
   await context.openPermissions();
   let html=get('permissionsList').innerHTML;
-  assert.equal((html.match(/type="checkbox"/g)||[]).length,7);
+  assert.equal((html.match(/type="checkbox"/g)||[]).length,6);
   assert.match(html,/Editar ocorrências que registrou/);
   assert.match(html,/Excluir ocorrências que registrou/);
   assert.doesNotMatch(html,/disabled/);

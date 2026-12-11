@@ -4,7 +4,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const escape = value => { const node=document.createElement('span');node.textContent=String(value??'');return node.innerHTML; };
   const canManage = ({classId,permission}={}) => !!classId && !!window.getActiveSchoolId?.() &&
     (permission?.role==='admin' || permission?.is_coordinator===true ||
-      window.getActiveSchoolRole?.()==='teacher' && permission?.can_import_siap_attendance===true);
+      window.getActiveSchoolRole?.()==='teacher');
   let context=null;
   let imports=[];
   const modal=document.createElement('div');
