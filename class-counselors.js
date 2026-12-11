@@ -299,8 +299,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = event.target.closest('[data-counselor-id]');
     if (!button || !confirm('Excluir este conselheiro da turma?')) return;
     if (!counselorMembership) { toast('Selecione uma escola antes de gerenciar conselheiros.'); return; }
-    const { error } = await db.from('class_counselors').delete().eq('id', button.dataset.counselorId).eq('school_id', counselorMembership.school_id);
+    const { data, error } = await db.from('class_counselors').delete().eq('id', button.dataset.counselorId).eq('school_id', counselorMembership.school_id).select('id');
     if (error) { toast(error.message); return; }
+    if (!data?.length) { toast('Conselheiro não encontrado ou exclusão não autorizada.'); await refreshAssignments(); return; }
     toast('Conselheiro excluído.');
     await refreshAssignments();
     window.openCounselorManager();

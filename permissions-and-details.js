@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const isAdvancedUser = () => permission.role === 'admin' || !!permission.is_coordinator || !!permission.is_secretary;
   const isGeneralTeacher = () => permission.role !== 'admin' && !permission.is_coordinator && !permission.is_secretary;
   const canDelete = student => {
-    return permission.role === 'admin' || (isGeneralTeacher() && !!permission.can_edit_students) || (isAdvancedUser() && (!!permission.can_delete_students || !!permission.can_edit_all));
+    return permission.role === 'admin' || !!permission.can_delete_students || !!permission.can_edit_all || (isGeneralTeacher() && !!permission.can_edit_students);
   };
   const canEdit = () => permission.role === 'admin' || (isGeneralTeacher() && (!!permission.can_edit_students || !!permission.can_edit_guardian_contact)) || (isAdvancedUser() && (!!permission.can_edit_all || !!permission.can_edit_photo || !!permission.can_edit_name || !!permission.can_edit_class || !!permission.can_edit_report || !!permission.can_edit_guardian_contact));
   const canEditStudent = student => {

@@ -250,7 +250,9 @@ document.addEventListener('DOMContentLoaded', () => {
       ({ error } = await db.from('school_home_communications').update({ display_seconds:nextNoticeSeconds }).eq('school_id', scopeSchool));
     }
     if (!error && pendingDeleteIds.size) {
-      ({ error } = await db.from('school_home_communications').delete().eq('school_id', scopeSchool).in('id', [...pendingDeleteIds]));
+      const removal = await db.from('school_home_communications').delete().eq('school_id', scopeSchool).in('id', [...pendingDeleteIds]).select('id');
+      error = removal.error || (removal.data?.length === pendingDeleteIds.size
+        ? null : new Error('Algum aviso não foi removido. Confira sua permissão e atualize a lista.'));
     }
     button.disabled = false;
     if (error) { status.textContent = 'Não foi possível salvar todas as alterações.'; errorBox.textContent = error.message || 'Tente novamente.'; errorBox.classList.remove('hidden'); refresh(); return; }
