@@ -159,7 +159,7 @@
     });
   }
   function ownQuestionMarkup(saved,index) {
-    return `<article data-adapt-question data-own-index="${index}"><div class="cepi-adapt-own-heading"><strong>Questão adaptada própria</strong><button class="btn secondary" type="button" data-adapt-remove-own>Remover questão</button></div><div class="cepi-adapt-question-fields"><label>Componente curricular<input name="subject" maxlength="120" required placeholder="Ex.: Língua Portuguesa" value="${esc(saved?.subject||'')}"></label><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Digite o enunciado adaptado aqui">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label></div></div></article>`;
+    return `<article data-adapt-question data-own-index="${index}"><div class="cepi-adapt-own-heading"><strong>Questão adaptada própria</strong><button class="btn secondary" type="button" data-adapt-remove-own>Remover questão</button></div><div class="cepi-adapt-question-fields"><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Digite o enunciado adaptado aqui">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label></div></div></article>`;
   }
   function form(version=null) {
     if(!sameSchool())return status('A escola ativa mudou. Abra Meu CEPI novamente.');
@@ -199,7 +199,6 @@
       const fields=new FormData(form);
       const questionRows=[...form.querySelectorAll('[data-adapt-question]')].filter(node=>!node.hasAttribute('data-source-id')||node.querySelector('[name="include"]').checked).map(node=>({
         source_question_id:node.dataset.sourceId||null,
-        ...(node.hasAttribute('data-own-index')?{subject:node.querySelector('[name="subject"]').value.trim()}:{}),
         prompt:node.querySelector('[data-prompt-editor]').innerText.trim(),
         prompt_html:cleanPromptHtml(node.querySelector('[data-prompt-editor]').innerHTML),
         response_lines:Number(node.querySelector('[name="response_lines"]').value),
@@ -207,7 +206,6 @@
       }));
       if(!questionRows.length)return status('Selecione pelo menos uma questão.');
       if(questionRows.length>99)return status('A versão escrita pode ter até 99 questões.');
-      if(questionRows.some(item=>!item.source_question_id && (item.subject.length<2||item.subject.length>120)))return status('Informe o componente curricular das questões próprias.');
       if(questionRows.some(item=>item.prompt.length<3 || item.prompt.length>30000 || !Number.isInteger(item.response_lines) || item.response_lines<2 || item.response_lines>20))return status('Confira os enunciados e o número de linhas de cada questão selecionada.');
       const submit=form.querySelector('[type="submit"]');submit.disabled=true;status('Salvando versão escrita…');
       const payload={school_id:context.schoolId,test_id:context.test.id,student_id:fields.get('student_id')||null,title:String(fields.get('title')).trim(),instructions:String(fields.get('instructions')||'').trim(),font_size:Number(fields.get('font_size')),questions:questionRows};
@@ -237,7 +235,7 @@
       const holder=document.createElement('div');holder.innerHTML=source?rich().render(source.statement,context.schoolId):'';
       const images=item.include_images?[...holder.querySelectorAll('img')].map(image=>image.outerHTML).join(''):'';
       const ruled=Array.from({length:item.response_lines},()=>'<div class="response-line"></div>').join('');
-      return `<section class="question"><h2>Questão ${index+1} · ${esc(source?.subject||item.subject||"Componente curricular")}</h2><div class="prompt">${cleanPromptHtml(item.prompt_html||esc(item.prompt).replace(/\n/g,'<br>'))}</div>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
+      return `<section class="question"><h2>Questão ${index+1}${source?.subject?` · ${esc(source.subject)}`:''}</h2><div class="prompt">${cleanPromptHtml(item.prompt_html||esc(item.prompt).replace(/\n/g,'<br>'))}</div>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
     }).join('');
     const studentLabel=student?esc(student.full_name):'________________________________________';
     const classLabel=student?esc(className(student.class_id)):'________________';
