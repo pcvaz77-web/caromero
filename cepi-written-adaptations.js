@@ -95,8 +95,8 @@
       const textarea=row.querySelector('[name="prompt"]');
       const existing=selected.get(row.dataset.sourceId);
       const wrapper=document.createElement('div');wrapper.className='cepi-adapt-editor-wrap';
-      wrapper.innerHTML=`<div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><label>Tamanho <select data-format="size"><option value="">Selecione</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size}</option>`).join('')}</select></label><label>Cor <input type="color" data-format="color" value="#17233a" aria-label="Cor das letras"></label><label>Marca-texto <input type="color" data-format="highlight" value="#fff176" aria-label="Cor do marca-texto"></label></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado"></div>`;
-      textarea.replaceWith(wrapper);
+      wrapper.innerHTML=`<div class="cepi-adapt-editor-title">Enunciado para esta versão</div><div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><label>Tamanho <select data-format="size"><option value="">Selecione</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-color-control">Cor das letras <input type="color" data-format="color" value="#17233a" aria-label="Cor das letras"><output data-color-label="color">#17233A</output></label><label class="cepi-adapt-color-control">Marca-texto <input type="color" data-format="highlight" value="#fff176" aria-label="Cor do marca-texto"><output data-color-label="highlight">#FFF176</output></label></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado" data-placeholder="Digite o enunciado adaptado aqui"></div><small class="cepi-adapt-editor-hint">Digite normalmente. Para formatar, selecione uma palavra ou trecho e use os botões acima.</small>`;
+      textarea.closest('label').replaceWith(wrapper);
       const editor=wrapper.querySelector('[data-prompt-editor]');
       editor.innerHTML=cleanPromptHtml(existing?.prompt_html||esc(existing?.prompt||'').replace(/\n/g,'<br>'));
       editor.addEventListener('mouseup',()=>remember(editor));
@@ -112,6 +112,12 @@
           control.onclick=()=>apply(editor,{bold:'strong',italic:'em',underline:'u'}[control.dataset.format]);
         }else control.onchange=()=>{
           const kind=control.dataset.format;
+          if(kind==='color'||kind==='highlight'){
+            const label=wrapper.querySelector(`[data-color-label="${kind}"]`);
+            label.textContent=control.value.toUpperCase();
+            label.style.borderBottomColor=control.value;
+            control.closest('label').classList.add('cepi-adapt-color-chosen');
+          }
           apply(editor,'span',kind==='size'?'fontSize':kind==='color'?'color':'backgroundColor',kind==='size'?`${control.value}pt`:control.value);
         };
       });
