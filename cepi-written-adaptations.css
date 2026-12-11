@@ -33,6 +33,20 @@
 .cepi-adapt-question-fields details summary{cursor:pointer;font-weight:750}
 .cepi-adapt-question-fields details p{white-space:pre-wrap;line-height:1.5}
 .cepi-adapt-question-fields textarea{min-height:115px;resize:vertical;line-height:1.5}
+.cepi-adapt-setup{display:grid;gap:12px}
+.cepi-adapt-setup details{border:1px solid #d6e0f0;border-radius:10px;background:#f8fbff}
+.cepi-adapt-setup summary{padding:12px;cursor:pointer;font-weight:750;color:#203b64}
+.cepi-adapt-setup-options{display:grid;gap:8px;max-height:280px;overflow:auto;padding:0 12px 12px}
+.cepi-adapt-setup-options label{display:flex;align-items:center;gap:9px;padding:7px;border-radius:7px;background:#fff}
+.cepi-adapt-setup-options input{accent-color:#3268d7}
+.cepi-adapt-editor-wrap{border:1px solid #c5d3e6;border-radius:9px;background:#fff;overflow:hidden}
+.cepi-adapt-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:8px;border-bottom:1px solid #d6e0f0;background:#f1f5fc}
+.cepi-adapt-toolbar button{min-width:34px;min-height:34px;border:1px solid #bdcce2;border-radius:6px;background:#fff;color:#203555;cursor:pointer}
+.cepi-adapt-toolbar label{display:flex;align-items:center;gap:5px;font-size:13px}
+.cepi-adapt-toolbar select{min-height:34px;border:1px solid #bdcce2;border-radius:6px}
+.cepi-adapt-toolbar input[type=color]{width:35px;min-height:34px;height:34px;padding:2px;cursor:pointer}
+.cepi-adapt-editor{min-height:130px;padding:12px;outline:none;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.cepi-adapt-editor:focus{box-shadow:inset 0 0 0 2px #6e9bf0}
 .cepi-adapt-question-options{display:flex;align-items:end;gap:20px;flex-wrap:wrap}
 .cepi-adapt-question-options input[type=number]{width:100px}
 .cepi-adapt-question-options .cepi-adapt-check{display:flex;align-items:center;gap:8px;min-height:42px}

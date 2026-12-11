@@ -8,7 +8,7 @@
   const $ = selector => modal?.querySelector(selector);
   const status = text => { const node=$('[data-adapt-status]'); if(node) node.textContent=text || ''; };
   const sourceRows = () => [...context.questions].sort((a,b)=>a.number-b.number);
-  const allowedStudents = () => context.students.filter(item => item.enrollment_status==='active' && context.test.class_ids.includes(item.class_id));
+  const allowedStudents = () => context.students.filter(item => item.enrollment_status==='active' && context.test.class_ids.includes(item.class_id) && context.setup?.student_ids?.includes(item.id));
   const studentName = id => allowedStudents().find(item=>item.id===id)?.full_name || 'Aluno não encontrado';
   const className = id => context.classes.find(item=>item.id===id)?.name || 'Turma';
   const sameSchool = () => context && window.getActiveSchoolId?.()===context.schoolId;
@@ -42,6 +42,81 @@
     const text=rich().plain(question.statement || '');
     return String(text).replace(/\r/g,'').trim();
   }
+  const allowedColor=value=>{
+    const raw=String(value||'').trim().toLowerCase();
+    if(/^#[0-9a-f]{6}$/.test(raw))return raw;
+    const rgb=raw.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/);
+    return rgb&&rgb.slice(1).every(part=>Number(part)<=255)?'#'+rgb.slice(1).map(part=>Number(part).toString(16).padStart(2,'0')).join(''):'';
+  };
+  function cleanPromptHtml(value) {
+    const source=new DOMParser().parseFromString(String(value||''),'text/html');
+    const output=document.createElement('div');
+    const clean=(node,parent)=>{
+      if(node.nodeType===Node.TEXT_NODE){parent.append(document.createTextNode(node.textContent));return;}
+      if(node.nodeType!==Node.ELEMENT_NODE)return;
+      const tag=node.tagName;
+      if(['SCRIPT','STYLE','IFRAME','OBJECT','SVG','IMG','FORM','INPUT','BUTTON','LINK'].includes(tag))return;
+      if(tag==='BR'){parent.append(document.createElement('br'));return;}
+      const allowed={B:'strong',STRONG:'strong',I:'em',EM:'em',U:'u',SPAN:'span',DIV:'div',P:'p'};
+      const element=allowed[tag]?document.createElement(allowed[tag]):document.createDocumentFragment();
+      if(element.nodeType===Node.ELEMENT_NODE){
+        const size=node.style.fontSize.match(/^(1[2-9]|2[0-8])(px|pt)$/);
+        const color=allowedColor(node.style.color);
+        const highlight=allowedColor(node.style.backgroundColor);
+        if(size)element.style.fontSize=`${size[1]}${size[2]}`;
+        if(color)element.style.color=color;
+        if(highlight)element.style.backgroundColor=highlight;
+      }
+      [...node.childNodes].forEach(child=>clean(child,element));
+      parent.append(element);
+    };
+    [...source.body.childNodes].forEach(node=>clean(node,output));
+    return output.innerHTML;
+  }
+  function installQuestionEditors(form,selected) {
+    let savedRange=null;
+    const remember=editor=>{
+      const selection=window.getSelection();
+      if(!selection?.rangeCount)return;
+      const range=selection.getRangeAt(0);
+      if(editor.contains(range.commonAncestorContainer))savedRange=range.cloneRange();
+    };
+    const apply=(editor,tag,property,value)=>{
+      if(!savedRange || savedRange.collapsed || !editor.contains(savedRange.commonAncestorContainer)){
+        status('Selecione o trecho do enunciado que deseja formatar.');return;
+      }
+      const selection=window.getSelection(),wrapper=document.createElement(tag);
+      if(property)wrapper.style[property]=value;
+      wrapper.append(savedRange.extractContents());savedRange.insertNode(wrapper);
+      selection.removeAllRanges();const range=document.createRange();range.selectNodeContents(wrapper);selection.addRange(range);savedRange=range.cloneRange();
+      editor.focus();status('');
+    };
+    form.querySelectorAll('[data-source-id]').forEach(row=>{
+      const textarea=row.querySelector('[name="prompt"]');
+      const existing=selected.get(row.dataset.sourceId);
+      const wrapper=document.createElement('div');wrapper.className='cepi-adapt-editor-wrap';
+      wrapper.innerHTML=`<div class="cepi-adapt-toolbar" role="toolbar" aria-label="Formatar enunciado"><button type="button" data-format="bold" aria-label="Negrito"><b>B</b></button><button type="button" data-format="italic" aria-label="Itálico"><i>I</i></button><button type="button" data-format="underline" aria-label="Sublinhado"><u>S</u></button><label>Tamanho <select data-format="size"><option value="">Selecione</option>${[12,14,16,18,20,24,28].map(size=>`<option value="${size}">${size}</option>`).join('')}</select></label><label>Cor <input type="color" data-format="color" value="#17233a" aria-label="Cor das letras"></label><label>Marca-texto <input type="color" data-format="highlight" value="#fff176" aria-label="Cor do marca-texto"></label></div><div class="cepi-adapt-editor" data-prompt-editor contenteditable="true" role="textbox" aria-multiline="true" aria-label="Enunciado adaptado"></div>`;
+      textarea.replaceWith(wrapper);
+      const editor=wrapper.querySelector('[data-prompt-editor]');
+      editor.innerHTML=cleanPromptHtml(existing?.prompt_html||esc(existing?.prompt||'').replace(/\n/g,'<br>'));
+      editor.addEventListener('mouseup',()=>remember(editor));
+      editor.addEventListener('keyup',()=>remember(editor));
+      editor.addEventListener('paste',event=>{
+        event.preventDefault();
+        document.execCommand('insertText',false,event.clipboardData?.getData('text/plain')||'');
+      });
+      wrapper.querySelectorAll('[data-format]').forEach(control=>{
+        control.addEventListener('pointerdown',()=>remember(editor));
+        if(control.tagName==='BUTTON'){
+          control.addEventListener('mousedown',event=>event.preventDefault());
+          control.onclick=()=>apply(editor,{bold:'strong',italic:'em',underline:'u'}[control.dataset.format]);
+        }else control.onchange=()=>{
+          const kind=control.dataset.format;
+          apply(editor,'span',kind==='size'?'fontSize':kind==='color'?'color':'backgroundColor',kind==='size'?`${control.value}pt`:control.value);
+        };
+      });
+    });
+  }
   function form(version=null) {
     if(!sameSchool())return status('A escola ativa mudou. Abra Meu CEPI novamente.');
     const selected=new Map((version?.questions||[]).map(item=>[item.source_question_id,item]));
@@ -49,6 +124,7 @@
     const rows=sourceRows();
     $('[data-adapt-content]').innerHTML=`<form class="cepi-adapt-form"><div class="cepi-adapt-actions"><button class="btn secondary" type="button" data-adapt-back>← Versões da prova</button></div><p class="cepi-adapt-hint">Escolha as questões da prova original e escreva como elas aparecerão na versão adaptada. As alternativas e o gabarito da prova comum não são copiados. Você pode reduzir o número de questões e ajustar o espaço de resposta.</p><div class="cepi-adapt-fields"><label>Nome da versão<input name="title" maxlength="160" required value="${esc(version?.title||'Prova adaptada escrita')}"></label><label>Aluno (opcional)<select name="student_id"><option value="">Preencher nome à mão</option>${students.map(item=>`<option value="${esc(item.id)}" ${version?.student_id===item.id?'selected':''}>${esc(item.full_name)} · ${esc(className(item.class_id))}</option>`).join('')}</select></label><label>Tamanho da fonte<select name="font_size">${[12,14,16,18,20].map(size=>`<option value="${size}" ${Number(version?.font_size||14)===size?'selected':''}>${size} pt</option>`).join('')}</select></label><label class="cepi-adapt-wide">Orientações para o aluno<textarea name="instructions" maxlength="1500" rows="3" placeholder="Leia as questões e responda nos espaços indicados.">${esc(version?.instructions||'Leia as questões e responda nos espaços indicados.')}</textarea></label></div><div class="cepi-adapt-question-heading"><h3>Questões escritas</h3><div><button class="btn secondary" type="button" data-adapt-all>Selecionar todas</button><button class="btn secondary" type="button" data-adapt-none>Desmarcar todas</button></div></div><div class="cepi-adapt-questions">${rows.map(q=>{const saved=selected.get(q.id);return `<article data-source-id="${esc(q.id)}"><label class="cepi-adapt-include"><input type="checkbox" name="include" ${version?(saved?'checked':''):'checked'}> Usar questão ${q.number} · ${esc(q.subject)}</label><div class="cepi-adapt-question-fields"><details><summary>Ver questão original</summary><p>${esc(originalPrompt(q))}</p></details><label>Enunciado para esta versão<textarea name="prompt" rows="5" maxlength="30000" placeholder="Escreva a pergunta que o aluno responderá à mão">${esc(saved?.prompt||'')}</textarea></label><div class="cepi-adapt-question-options"><label>Linhas para resposta<input name="response_lines" type="number" min="2" max="20" value="${Number(saved?.response_lines||6)}"></label><label class="cepi-adapt-check"><input name="include_images" type="checkbox" ${saved?.include_images===false?'':'checked'}> Incluir imagens da questão original</label></div></div></article>`;}).join('')}</div><div class="cepi-adapt-actions"><button class="btn primary" type="submit">Salvar versão escrita</button></div></form>`;
     const form=$('.cepi-adapt-form');
+    installQuestionEditors(form,selected);
     form.querySelector('[data-adapt-back]').onclick=list;
     form.querySelector('[data-adapt-all]').onclick=()=>form.querySelectorAll('[name="include"]').forEach(input=>input.checked=true);
     form.querySelector('[data-adapt-none]').onclick=()=>form.querySelectorAll('[name="include"]').forEach(input=>input.checked=false);
@@ -58,7 +134,8 @@
       const fields=new FormData(form);
       const questionRows=[...form.querySelectorAll('[data-source-id]')].filter(node=>node.querySelector('[name="include"]').checked).map(node=>({
         source_question_id:node.dataset.sourceId,
-        prompt:node.querySelector('[name="prompt"]').value.trim(),
+        prompt:node.querySelector('[data-prompt-editor]').innerText.trim(),
+        prompt_html:cleanPromptHtml(node.querySelector('[data-prompt-editor]').innerHTML),
         response_lines:Number(node.querySelector('[name="response_lines"]').value),
         include_images:node.querySelector('[name="include_images"]').checked
       }));
@@ -92,7 +169,7 @@
       const holder=document.createElement('div');holder.innerHTML=rich().render(source.statement,context.schoolId);
       const images=item.include_images?[...holder.querySelectorAll('img')].map(image=>image.outerHTML).join(''):'';
       const ruled=Array.from({length:item.response_lines},()=>'<div class="response-line"></div>').join('');
-      return `<section class="question"><h2>Questão ${index+1} · ${esc(source.subject)}</h2><p class="prompt">${esc(item.prompt).replace(/\n/g,'<br>')}</p>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
+      return `<section class="question"><h2>Questão ${index+1} · ${esc(source.subject)}</h2><div class="prompt">${cleanPromptHtml(item.prompt_html||esc(item.prompt).replace(/\n/g,'<br>'))}</div>${images?`<div class="question-images">${images}</div>`:''}<div class="response-lines">${ruled}</div></section>`;
     }).join('');
     const studentLabel=student?esc(student.full_name):'________________________________________';
     const classLabel=student?esc(className(student.class_id)):'________________';
