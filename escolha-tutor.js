@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     by('resultTitle').textContent=title;by('resultText').textContent=text;
     if(!success && by('schoolName').textContent==='Carregando escola…')by('schoolName').textContent='';
     by('resultSection').classList.remove('hidden');by('resultSymbol').classList.toggle('hidden',!success);
+    by('resultSection').classList.toggle('unavailable',title.includes('indisponível'));
     by('generateReceipt').classList.toggle('hidden',!receipt);status('');
   };
   if(!/^(?:[0-9a-f]{32}|[A-Za-z0-9_-]{22})$/.test(token)){showResult('Link indisponível','Peça à escola um link válido para escolher seu tutor.');return;}
