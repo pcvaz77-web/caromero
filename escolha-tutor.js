@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if(!data.tutors?.length){status('Não há tutores disponíveis neste link no momento. Procure a escola.');return;}
     verifiedName=name;verifiedClass=classId;
     by('tutorGrid').innerHTML=data.tutors.map(tutor=>{
-      const photo=tutor.photo_path?db.storage.from('cepi-tutor-photos').getPublicUrl(tutor.photo_path).data.publicUrl:null;
+      const photo=tutor.photo_path?db.storage.from(tutor.photo_bucket==='profile-photos'?'profile-photos':'cepi-tutor-photos').getPublicUrl(tutor.photo_path).data.publicUrl:null;
       const avatar=photo?`<img class="tutor-photo" src="${esc(photo)}" alt="Foto de ${esc(tutor.name)}">`:`<span class="tutor-photo" aria-hidden="true">${esc((tutor.name||'T').trim().charAt(0).toUpperCase())}</span>`;
       return `<article class="tutor-card">${avatar}<div class="tutor-name">${esc(tutor.name)}</div><button type="button" data-tutor="${esc(tutor.id)}">Escolher tutor</button></article>`;
     }).join('');

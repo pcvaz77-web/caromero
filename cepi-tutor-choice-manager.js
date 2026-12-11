@@ -10,12 +10,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const modal=document.createElement('div'); modal.className='modal-bg cepi-modal hidden'; modal.id='cepiChoiceManagerModal';
   modal.innerHTML=`<section class="modal cepi-choice-dialog"><div class="modal-head"><div><h3>Links para escolher tutor</h3><div class="meta">Crie um link para cada grupo de turmas e escolha quem aparecerá nele.</div></div><button class="close" type="button" data-close-choice aria-label="Fechar">×</button></div><div class="form"><form id="cepiChoiceCreateForm"><div class="field"><label for="cepiChoiceLabel">Nome do link</label><input id="cepiChoiceLabel" maxlength="100" placeholder="Ex.: Ensino Médio" required></div><div class="cepi-choice-grid"><div><b>Turmas deste link</b><div id="cepiChoiceClasses" class="cepi-choice-picks"></div></div><div><b>Pessoas disponíveis como tutor</b><div id="cepiChoiceMembers" class="cepi-choice-picks"></div></div></div><div class="actions"><button id="cepiChoiceCreate" class="btn primary" type="submit">Gerar link e QR Code</button></div></form><p id="cepiChoiceManagerStatus" class="meta" role="status"></p><div id="cepiChoiceLinks" class="cepi-choice-links"></div></div></section>`;
   document.body.appendChild(modal);
-  const photoModal=document.createElement('div'); photoModal.className='modal-bg cepi-modal hidden'; photoModal.id='cepiChoicePhotoModal';
-  photoModal.innerHTML=`<section class="modal small"><div class="modal-head"><h3>Minha foto de tutor</h3><button class="close" type="button" data-close-photo aria-label="Fechar">×</button></div><div class="form"><p>Esta foto aparecerá aos alunos nos links em que você estiver disponível.</p><div id="cepiChoicePhotoPreview" class="cepi-choice-photo"></div><div class="field"><label for="cepiChoicePhotoFile">Escolher foto (JPG, PNG ou WebP; até 2 MB)</label><input id="cepiChoicePhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="actions"><button id="cepiChoicePhotoSave" class="btn primary" type="button">Salvar foto</button></div><p id="cepiChoicePhotoStatus" class="meta" role="status"></p></div></section>`;
-  document.body.appendChild(photoModal);
   modal.querySelectorAll('[data-close-choice]').forEach(button=>button.onclick=()=>modal.classList.add('hidden'));
-  photoModal.querySelectorAll('[data-close-photo]').forEach(button=>button.onclick=()=>photoModal.classList.add('hidden'));
-  let candidates=[],links=[],myTutor=null,myMember=null;
+  let candidates=[],links=[];
   const managerStatus = value => {by('cepiChoiceManagerStatus').textContent=value;};
   function showQr(container,url){
     container.innerHTML='';
@@ -70,36 +66,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const {error}=await db.rpc('set_cepi_tutor_choice_link_active',{p_school_id:schoolId(),p_link_id:id,p_active:!link.active});
     if(error){managerStatus(error.message);return;}await loadLinks();managerStatus('Link atualizado.');
   };
-  async function refreshMyTutor(){
-    const activeSchool=schoolId();if(!activeSchool)return;
-    const {data:{user}}=await db.auth.getUser();if(!user)return;
-    const {data:member}=await db.from('school_members').select('id').eq('school_id',activeSchool).eq('user_id',user.id).eq('status','active').maybeSingle();
-    myMember=member?.id||null;myTutor=null;
-    if(myMember){const {data}=await db.from('cepi_tutors').select('id,photo_path').eq('school_id',activeSchool).eq('member_id',myMember).eq('active',true).maybeSingle();myTutor=data||null;}
-    by('cepiChoiceMyPhoto').classList.toggle('hidden',!myTutor);
-  }
-  by('cepiChoicePhotoSave').onclick=async()=>{
-    const file=by('cepiChoicePhotoFile').files?.[0],status=by('cepiChoicePhotoStatus');
-    if(!file||!myTutor||!myMember){status.textContent='Escolha uma foto.';return;}
-    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>2097152){status.textContent='Use JPG, PNG ou WebP de até 2 MB.';return;}
-    const button=by('cepiChoicePhotoSave');button.disabled=true;status.textContent='Enviando foto...';
-    const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
-    const path=`${schoolId()}/${myMember}/${crypto.randomUUID()}.${extension}`;
-    const {error:uploadError}=await db.storage.from('cepi-tutor-photos').upload(path,file,{contentType:file.type,upsert:false});
-    if(uploadError){status.textContent=uploadError.message;button.disabled=false;return;}
-    const {error}=await db.rpc('set_my_cepi_tutor_photo',{p_school_id:schoolId(),p_photo_path:path});
-    if(error){await db.storage.from('cepi-tutor-photos').remove([path]);status.textContent=error.message;button.disabled=false;return;}
-    const oldPath=myTutor.photo_path;myTutor.photo_path=path;
-    if(oldPath)await db.storage.from('cepi-tutor-photos').remove([oldPath]);
-    const {data}=db.storage.from('cepi-tutor-photos').getPublicUrl(path);
-    by('cepiChoicePhotoPreview').innerHTML=`<img src="${esc(data.publicUrl)}" alt="Minha foto de tutor">`;
-    status.textContent='Foto salva.';button.disabled=false;
-  };
   const managerButton=document.createElement('button');managerButton.id='cepiChoiceManagerButton';managerButton.type='button';managerButton.className='btn secondary';managerButton.textContent='Links para escolha';
   by('cepiManagementActions')?.appendChild(managerButton);managerButton.onclick=openManager;
-  const photoButton=document.createElement('button');photoButton.id='cepiChoiceMyPhoto';photoButton.type='button';photoButton.className='btn secondary hidden';photoButton.textContent='Minha foto de tutor';
+  const photoButton=document.createElement('button');photoButton.id='cepiChoiceMyPhoto';photoButton.type='button';photoButton.className='btn secondary';photoButton.textContent='Foto do perfil';
   by('cepiTutoring')?.querySelector('.cepi-toolbar')?.appendChild(photoButton);
-  photoButton.onclick=async()=>{await refreshMyTutor();if(!myTutor)return;photoModal.classList.remove('hidden');by('cepiChoicePhotoStatus').textContent='';by('cepiChoicePhotoFile').value='';
-    const path=myTutor.photo_path;by('cepiChoicePhotoPreview').innerHTML=path?`<img src="${esc(db.storage.from('cepi-tutor-photos').getPublicUrl(path).data.publicUrl)}" alt="Minha foto de tutor">`:'<span>Sem foto cadastrada.</span>';};
-  by('openTutoring')?.addEventListener('click',()=>setTimeout(refreshMyTutor,1000));
+  photoButton.onclick=()=>by('profileNav')?.click();
 });
