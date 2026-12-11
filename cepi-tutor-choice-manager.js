@@ -68,7 +68,4 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const managerButton=document.createElement('button');managerButton.id='cepiChoiceManagerButton';managerButton.type='button';managerButton.className='btn secondary';managerButton.textContent='Links para escolha';
   by('cepiManagementActions')?.appendChild(managerButton);managerButton.onclick=openManager;
-  const photoButton=document.createElement('button');photoButton.id='cepiChoiceMyPhoto';photoButton.type='button';photoButton.className='btn secondary';photoButton.textContent='Foto do perfil';
-  by('cepiTutoring')?.querySelector('.cepi-toolbar')?.appendChild(photoButton);
-  photoButton.onclick=()=>by('profileNav')?.click();
 });
