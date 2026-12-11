@@ -208,8 +208,6 @@
       card.className = 'how-to-owner-card';
       const heading = document.createElement('h4');
       heading.textContent = title;
-      const description = document.createElement('p');
-      description.textContent = help[key][1];
       const fields = document.createElement('div');
       fields.className = 'how-to-owner-fields';
       const makeField = (label, type, value) => {
@@ -230,9 +228,7 @@
       save.textContent = 'Salvar tutorial';
       const status = document.createElement('span');
       status.setAttribute('role', 'status');
-      card.append(heading);
-      if (key === 'classAdaptedExam' || key === 'cepiAdaptedExam') card.append(description);
-      card.append(fields, save, status);
+      card.append(heading, fields, save, status);
       card.onsubmit = async event => {
         event.preventDefault();
         const youtubeUrl = url.value.trim();
