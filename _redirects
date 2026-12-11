@@ -1,2 +1,3 @@
 /assistente-siap https://chromewebstore.google.com/detail/fgpjjlikinpcjpmmjehbgbfonnbfibnc 302
-/tutor/* /escolha-tutor.html 200
+/tutor/* /escolha-tutor#:splat 302
+/tutoria/* /escolha-tutor#:splat 302

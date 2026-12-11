@@ -1,19 +1,21 @@
 document.addEventListener('DOMContentLoaded', async () => {
   const by=id=>document.getElementById(id);
   const esc=value=>{const node=document.createElement('span');node.textContent=String(value??'');return node.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');};
-  const token=decodeURIComponent(location.hash.slice(1) || (location.pathname.match(/^\/tutor\/([^/]+)\/?$/)?.[1] || ''));
+  const token=decodeURIComponent(location.hash.slice(1) || (location.pathname.match(/^\/(?:tutor|tutoria)\/([^/]+)\/?$/)?.[1] || ''));
   const db=window.supabase.createClient(window.CAROMETRO_RUNTIME_CONFIG.supabaseUrl,window.CAROMETRO_RUNTIME_CONFIG.supabasePublishableKey,{auth:{persistSession:false,autoRefreshToken:false}});
   let selectedTutor=null,verifiedName='',verifiedClass='',choosing=false,receipt=null,receiptBlob=null,receiptUrl=null;
   const status=text=>{by('status').textContent=text;};
   const showResult=(title,text,success=false)=>{
     by('identitySection').classList.add('hidden');by('tutorsSection').classList.add('hidden');by('confirmLayer').classList.add('hidden');
     by('resultTitle').textContent=title;by('resultText').textContent=text;
+    if(!success && by('schoolName').textContent==='Carregando escola…')by('schoolName').textContent='';
     by('resultSection').classList.remove('hidden');by('resultSymbol').classList.toggle('hidden',!success);
     by('generateReceipt').classList.toggle('hidden',!receipt);status('');
   };
   if(!/^(?:[0-9a-f]{32}|[A-Za-z0-9_-]{22})$/.test(token)){showResult('Link indisponível','Peça à escola um link válido para escolher seu tutor.');return;}
   const {data:info,error:infoError}=await db.rpc('cepi_choice_link_info',{p_token:token});
-  if(infoError||info?.status!=='open'){showResult('Link encerrado ou indisponível','Procure a coordenação da escola para receber o link atual.');return;}
+  if(infoError){showResult('Não foi possível carregar','Verifique sua conexão e abra o link novamente.');return;}
+  if(info?.status!=='open'){showResult('Link pausado ou indisponível','Procure a coordenação da escola para receber o link atual.');return;}
   by('schoolName').textContent=info.school||'Sua escola';by('linkLabel').textContent=info.label||'';
   by('studentClass').innerHTML='<option value="">Selecione sua turma</option>'+(info.classes||[]).map(item=>`<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('');
   by('identityForm').onsubmit=async event=>{

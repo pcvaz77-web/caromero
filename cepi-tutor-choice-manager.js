@@ -2,7 +2,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const by = id => document.getElementById(id);
   const esc = value => { const node=document.createElement('span'); node.textContent=String(value??''); return node.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;'); };
   const schoolId = () => window.getActiveSchoolId?.();
-  const choiceUrl = token => `${location.origin}/tutor/${encodeURIComponent(token)}`;
+  const choiceUrl = token => `${location.origin}/tutoria/${encodeURIComponent(token)}`;
   const roleName = role => ({teacher:'Professor(a)',coordinator:'Coordenador(a)',school_admin:'Administrador(a)',secretary:'Secretário(a)'})[role] || 'Usuário';
   const style=document.createElement('style');
   style.textContent=`
