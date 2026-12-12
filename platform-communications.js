@@ -160,7 +160,12 @@
     if (error || !data?.ok) { feedback('Não foi possível calcular o público. Nenhum envio foi feito.',true); return; }
     showPreview(data);
     previewedFingerprint = fingerprint(fields());
-    feedback('Prévia pronta. Contas repetidas em mais de uma escola são contadas uma vez.');
+    const schoolSelect = document.getElementById('platformCampaignSchool');
+    const selectedName = schoolSelect.selectedOptions[0]?.dataset.schoolName;
+    const duplicateName = selectedName && [...schoolSelect.options].filter(option => option.dataset.schoolName === selectedName).length > 1;
+    feedback(data.emailEligible === 0 && duplicateName
+      ? 'Esta escola não tem destinatários de e-mail. Há outra escola com o mesmo nome: confira o número de usuários na seleção acima.'
+      : 'Prévia pronta. Contas repetidas em mais de uma escola são contadas uma vez.', data.emailEligible === 0);
   }
   async function sendEmail() {
     if (!selectedId || previewedFingerprint !== fingerprint(fields())) {
@@ -246,11 +251,18 @@
     const selectedSchool = schoolSelect.value;
     const {data:members,error:schoolsError} = await db.rpc('platform_list_siap_school_users');
     if (!schoolsError) {
-      const schools = [...new Map((members || []).filter(item => item.school_id).map(item =>
-        [item.school_id, {id:item.school_id,name:item.school_name || 'Escola sem nome'}])).values()]
-        .sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+      const schoolsById = new Map();
+      for (const member of members || []) {
+        if (!member.school_id) continue;
+        if (!schoolsById.has(member.school_id)) schoolsById.set(member.school_id, {
+          id:member.school_id,name:member.school_name || 'Escola sem nome',users:new Set()
+        });
+        if (member.member_status === 'active' && member.user_id) schoolsById.get(member.school_id).users.add(member.user_id);
+      }
+      const schools = [...schoolsById.values()]
+        .sort((a,b) => a.name.localeCompare(b.name,'pt-BR') || b.users.size-a.users.size);
       schoolSelect.innerHTML = '<option value="">Todas as escolas</option>' + schools.map(school =>
-        `<option value="${safe(school.id)}">${safe(school.name)}</option>`).join('');
+        `<option value="${safe(school.id)}" data-school-name="${safe(school.name)}">${safe(school.name)} · ${school.users.size} usuário(s) ativo(s)</option>`).join('');
       schoolSelect.value = requestedSchool ?? selectedSchool;
       requestedSchool = null;
     } else feedback('Não foi possível carregar as escolas. Confira a conexão antes de enviar.',true);
