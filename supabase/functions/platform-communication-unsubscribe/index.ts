@@ -21,7 +21,7 @@ Deno.serve(async request => {
   if (!supabaseUrl || !serviceKey) return new Response('Serviço indisponível.',{status:503})
   const admin = createClient(supabaseUrl,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}})
   const {data,error} = await admin.from('platform_communication_preferences')
-    .update({email_updates:false}).eq('unsubscribe_token',token).select('user_id').maybeSingle()
+    .update({email_updates:false,email_opted_out_at:new Date().toISOString()}).eq('unsubscribe_token',token).select('user_id').maybeSingle()
   if (error || !data) return page('Este link não está mais disponível.',null)
   return page('Pronto. Você não receberá mais comunicados por e-mail. Pode alterar sua escolha no Carômetro quando quiser.',null,true)
 })

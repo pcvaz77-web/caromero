@@ -4,6 +4,7 @@
   const gmail='https://mail.google.com/mail/?authuser=passosdigital77@gmail.com&view=cm&fs=1&to=';
   let members=[],phones=new Map(),knownIds=new Set(),displayedCustomers=[],loading=null;
   const openSchools=new Set();
+  let selectedSchoolId='';
   const normalize=value=>{
     const digits=String(value||'').replace(/\D/g,'');
     if (!digits) return '';
@@ -48,16 +49,24 @@
       groups.get(item.school_id).people.push(item);
     });
     const sorted=[...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,'pt-BR'));
-    root.innerHTML=`<div class="platform-page-heading"><div><h3>Contatos de usuários</h3><p>Usuários vinculados às escolas, de todos os perfis. O WhatsApp salvo manualmente entra nos comunicados em massa da escola.</p></div></div>
-      <div class="platform-user-contact-schools">${sorted.map(([schoolId,school])=>`<details data-contact-school="${esc(schoolId)}" ${openSchools.has(schoolId)?'open':''}><summary><strong>${esc(school.name||'Escola sem nome')}</strong><span>${school.people.length} usuário(s)</span></summary>
+    root.innerHTML=`<div class="platform-contact-hero"><div><small>CONTATOS DA PLATAFORMA</small><h3>Escolas e usuários</h3><p>Abra uma escola para ver os contatos. Ao selecioná-la, o envio à direita acompanha sua escolha.</p></div><span class="platform-contact-school-total">${sorted.length} escola(s)</span></div>
+      <div class="platform-user-contact-schools">${sorted.map(([schoolId,school])=>`<details data-contact-school="${esc(schoolId)}" data-selected="${schoolId===selectedSchoolId}" ${openSchools.has(schoolId)?'open':''}><summary><span class="platform-contact-school-icon" aria-hidden="true">⌂</span><span class="platform-contact-school-copy"><strong>${esc(school.name||'Escola sem nome')}</strong><small>Toque para ver os contatos</small></span><span class="platform-contact-school-count">${school.people.length} usuário(s)</span><span class="platform-contact-school-chevron" aria-hidden="true">⌄</span></summary>
       <div class="platform-user-contact-list">${school.people.sort((a,b)=>String(a.full_name||a.email||'').localeCompare(String(b.full_name||b.email||''),'pt-BR')).map(item=>`<article><div><strong>${esc(item.full_name||'Nome não informado')}</strong><span>${esc(roleName[item.member_role]||item.member_role||'Usuário')}${item.member_status!=='active'?' · Vínculo suspenso':''}</span><a href="${gmail}${encodeURIComponent(item.email||'')}" target="_blank" rel="noopener noreferrer" title="Escrever pelo Gmail">✉ ${esc(item.email||'E-mail não informado')}</a></div>${phoneMarkup(item.user_id)}</article>`).join('')}</div></details>`).join('')}</div>`;
     root.querySelectorAll('[data-contact-school]').forEach(details=>details.ontoggle=()=>{
       if(details.open) {
         openSchools.add(details.dataset.contactSchool);
+        selectedSchoolId=details.dataset.contactSchool;
+        root.querySelectorAll('[data-contact-school]').forEach(node=>{node.dataset.selected=String(node===details);});
         window.platformCampaignSelectSchool?.(details.dataset.contactSchool);
       } else openSchools.delete(details.dataset.contactSchool);
     });
   }
+  document.addEventListener('platform:campaign-school-selected',event=>{
+    selectedSchoolId=event.detail?.schoolId||'';
+    document.querySelectorAll('#platformUserContactsRoot [data-contact-school]').forEach(details=>{
+      details.dataset.selected=String(details.dataset.contactSchool===selectedSchoolId);
+    });
+  });
   async function open(){
     const root=document.getElementById('platformUserContactsRoot');if(!root)return;
     root.textContent='Carregando contatos…';
