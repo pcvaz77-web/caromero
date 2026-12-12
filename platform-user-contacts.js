@@ -17,7 +17,7 @@
       <label>WhatsApp <input type="tel" inputmode="tel" autocomplete="off" data-contact-phone value="${esc(phone)}" placeholder="(DDD) número"></label>
       <button type="button" class="btn secondary" data-contact-save>Salvar número</button>
       ${number?`<a class="platform-user-whatsapp" href="https://wa.me/${number}" target="_blank" rel="noopener noreferrer" aria-label="Abrir conversa no WhatsApp">◉ WhatsApp</a>`:''}
-      <small>${phone?(optedIn?'Aceitou novidades por WhatsApp':'Contato cadastrado · sem aceite para campanhas'):'Número não informado'}</small>
+      <small>${phone?(optedIn?'Incluído nos comunicados por WhatsApp':'Contato cadastrado · fora dos comunicados'):'Número não informado'}</small>
     </div>`;
   };
   async function load(force=false){
@@ -48,7 +48,7 @@
       groups.get(item.school_id).people.push(item);
     });
     const sorted=[...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,'pt-BR'));
-    root.innerHTML=`<div class="platform-page-heading"><div><h3>Contatos de usuários</h3><p>Usuários vinculados às escolas, de todos os perfis. Adicione um WhatsApp manualmente quando necessário. Um número cadastrado não significa aceite para campanhas.</p></div></div>
+    root.innerHTML=`<div class="platform-page-heading"><div><h3>Contatos de usuários</h3><p>Usuários vinculados às escolas, de todos os perfis. O WhatsApp salvo manualmente entra nos comunicados em massa da escola.</p></div></div>
       <div class="platform-user-contact-schools">${sorted.map(([schoolId,school])=>`<details data-contact-school="${esc(schoolId)}" ${openSchools.has(schoolId)?'open':''}><summary><strong>${esc(school.name||'Escola sem nome')}</strong><span>${school.people.length} usuário(s)</span></summary>
       <div class="platform-user-contact-list">${school.people.sort((a,b)=>String(a.full_name||a.email||'').localeCompare(String(b.full_name||b.email||''),'pt-BR')).map(item=>`<article><div><strong>${esc(item.full_name||'Nome não informado')}</strong><span>${esc(roleName[item.member_role]||item.member_role||'Usuário')}${item.member_status!=='active'?' · Vínculo suspenso':''}</span><a href="${gmail}${encodeURIComponent(item.email||'')}" target="_blank" rel="noopener noreferrer" title="Escrever pelo Gmail">✉ ${esc(item.email||'E-mail não informado')}</a></div>${phoneMarkup(item.user_id)}</article>`).join('')}</div></details>`).join('')}</div>`;
     root.querySelectorAll('[data-contact-school]').forEach(details=>details.ontoggle=()=>{

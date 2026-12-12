@@ -2,6 +2,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {bodyText,componentsFor,supported} from './template.ts'
 import type {Campaign,Template} from './template.ts'
 import {whatsappTransport} from '../_shared/platform-whatsapp-transport.ts'
+import {gupshupMessage,readGupshupTemplate} from './gupshup.ts'
+import type {GupshupTemplate} from './gupshup.ts'
 
 const allowedOrigins = () => (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 const cors = (request:Request) => {
@@ -18,6 +20,17 @@ const reply = (request:Request, value:Record<string,unknown>, status=200) =>
 type Recipient = {userId:string,phone:string}
 
 function metaConfig() {
+  if (Deno.env.get('WHATSAPP_API_PROVIDER')==='gupshup') {
+    const token=Deno.env.get('GUPSHUP_API_KEY') ?? ''
+    const appId=Deno.env.get('GUPSHUP_APP_ID') ?? ''
+    const source=Deno.env.get('GUPSHUP_SOURCE_NUMBER') ?? ''
+    const appName=Deno.env.get('GUPSHUP_APP_NAME') ?? ''
+    if (!token || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(appId) ||
+      !/^\d{10,15}$/.test(source) || !appName)
+      return null
+    return {provider:'gupshup' as const,baseUrl:'https://api.gupshup.io',token,
+      appId,source,appName,wabaId:'',phoneId:''}
+  }
   const transport = whatsappTransport(name=>Deno.env.get(name))
   const wabaId = Deno.env.get('META_WHATSAPP_WABA_ID') ?? ''
   const phoneId = Deno.env.get('META_WHATSAPP_PHONE_NUMBER_ID') ?? ''
@@ -25,6 +38,14 @@ function metaConfig() {
   return {...transport,wabaId,phoneId}
 }
 async function metaTemplates(config:NonNullable<ReturnType<typeof metaConfig>>):Promise<Template[]> {
+  if (config.provider==='gupshup') {
+    const url=`${config.baseUrl}/wa/app/${config.appId}/template?templateStatus=APPROVED&pageSize=100`
+    const response=await fetch(url,{headers:{apikey:config.token}})
+    const body=await response.json().catch(()=>null)
+    if (!response.ok || body?.status!=='success' || !Array.isArray(body.templates))
+      throw new Error('gupshup_templates_unavailable')
+    return body.templates.map(readGupshupTemplate).filter(Boolean) as GupshupTemplate[]
+  }
   const url = `${config.baseUrl}/${config.wabaId}/message_templates?fields=name,language,category,status,components&limit=100`
   const response = await fetch(url,{headers:{Authorization:`Bearer ${config.token}`}})
   const body = await response.json().catch(()=>null)
@@ -134,24 +155,31 @@ Deno.serve(async request => {
       continue
     }
     try {
-      const response=await fetch(`${config.baseUrl}/${config.phoneId}/messages`,{
-        method:'POST',headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
-        body:JSON.stringify({messaging_product:'whatsapp',to:recipient.phone.replace('+',''),type:'template',
-          template:{name:template.name,language:{code:template.language},components}})
-      })
+      const response=config.provider==='gupshup'
+        ?await fetch(`${config.baseUrl}/wa/api/v1/template/msg`,{method:'POST',
+          headers:{apikey:config.token,'Content-Type':'application/x-www-form-urlencoded'},
+          body:gupshupMessage(template as GupshupTemplate,campaign as Campaign,
+            recipient.phone,config.source,config.appName,body.buttonLinks||{})})
+        :await fetch(`${config.baseUrl}/${config.phoneId}/messages`,{
+          method:'POST',headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
+          body:JSON.stringify({messaging_product:'whatsapp',to:recipient.phone.replace('+',''),type:'template',
+            template:{name:template.name,language:{code:template.language},components}})
+        })
       const result=await response.json().catch(()=>null)
-      if (!response.ok || !result?.messages?.[0]?.id) {
+      const messageId=config.provider==='gupshup'?result?.messageId:result?.messages?.[0]?.id
+      if (!response.ok || !messageId ||
+        (config.provider==='gupshup' && !['submitted','success'].includes(result?.status))) {
         failed++
         await admin.from('platform_communication_deliveries').update({status:'failed',
-          error_code:`meta_http_${response.status}`}).eq('id',slot.id)
+          error_code:`provider_http_${response.status}`}).eq('id',slot.id)
         continue
       }
       submitted++
       await admin.from('platform_communication_deliveries').update({status:'submitted',
-        provider_message_id:String(result.messages[0].id)}).eq('id',slot.id)
+        provider_message_id:String(messageId)}).eq('id',slot.id)
     } catch {
       failed++
-      // A Meta pode ter aceitado uma resposta incerta. Não há reenvio automático.
+      // O provedor pode ter aceitado uma resposta incerta. Não há reenvio automático.
       await admin.from('platform_communication_deliveries').update({status:'failed',
         error_code:'provider_response_unknown'}).eq('id',slot.id)
     }

@@ -39,12 +39,12 @@ Deno.serve(async request => {
     .select('whatsapp_e164,whatsapp_updates').eq('user_id',body.userId).maybeSingle()
   if (readError) return reply(request,{ok:false,code:'contact_read_failed'},500)
   const phone=body.phone||null
-  const changesPhone=current?.whatsapp_e164!==phone
-  const updates=current?.whatsapp_updates===true&&!changesPhone
+  const updates=!!phone
+  const changes={whatsapp_e164:phone,whatsapp_updates:updates}
   const query=admin.from('platform_communication_preferences')
   const {error:saveError}=current
-    ? await query.update({whatsapp_e164:phone,whatsapp_updates:updates}).eq('user_id',body.userId)
-    : await query.insert({user_id:body.userId,whatsapp_e164:phone,whatsapp_updates:false})
+    ? await query.update(changes).eq('user_id',body.userId)
+    : await query.insert({user_id:body.userId,...changes})
   if (saveError) return reply(request,{ok:false,code:'contact_save_failed'},500)
   return reply(request,{ok:true,phone,whatsappUpdates:updates})
 })

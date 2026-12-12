@@ -684,7 +684,10 @@
   function mountOwner() {
     if (ownerMounted || !byId('platformCommunicationsRoot')) return;
     ownerMounted = true;
-    const root = byId('platformCommunicationsRoot');
+    const communicationsRoot = byId('platformCommunicationsRoot');
+    const root = document.createElement('div');
+    root.id = 'platformInAppAnnouncementsRoot';
+    communicationsRoot.before(root);
     const shell = document.createElement('div');
     shell.className = 'platform-announcement-shell';
     shell.innerHTML = `
@@ -801,7 +804,9 @@
     setOwnerKind('campaign');
   }
 
-  window.openPlatformCommunications = async () => {
+  const openCampaignCommunications = window.openPlatformCommunications;
+  window.openPlatformCommunications = async (...args) => {
+    await openCampaignCommunications?.(...args);
     mountOwner();
     await loadOwnerRows();
   };

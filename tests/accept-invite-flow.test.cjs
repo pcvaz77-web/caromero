@@ -32,8 +32,14 @@ async function start(options = {}) {
     return elements.get(id);
   };
   const user = { id: 'user-1', email: 'professor@example.com', email_confirmed_at: options.confirmed === false ? null : '2026-10-28T00:00:00Z' };
-  const state = { hasPassword: false, hasName: false, accepted: false, redirected: null, updates: 0, preferenceAttempts: 0, preferenceRecord: null, otpAttempts: 0 };
+  const state = { hasPassword: false, hasName: false, accepted: false, redirected: null, updates: 0, preferenceAttempts: 0, preferenceRecord: null, otpAttempts: 0, welcomeAttempts: 0 };
   const db = {
+    functions: { invoke: async name => {
+      if (name !== 'platform-whatsapp-welcome') throw new Error('Função inesperada');
+      state.welcomeAttempts++;
+      if (options.welcomeFails) throw new Error('provedor indisponível');
+      return { data:{ok:true}, error:null };
+    } },
     rpc: async name => {
       if (name === 'get_invitation_preview_v2') return { data: [{ status: 'pending', school_name: 'Escola', role: 'teacher', masked_email: 'p***@example.com' }] };
       if (name === 'invitation_email_matches') return { data: true };
@@ -76,7 +82,7 @@ async function start(options = {}) {
     localStorage: { setItem() {} },
     sessionStorage: { removeItem() {} },
     location: { href: 'https://sistemacarometro.com.br/accept-invite.html', replace: value => { state.redirected = value; } },
-    URL, setTimeout: callback => callback()
+    URL, AbortController, clearTimeout() {}, setTimeout: callback => callback()
   };
   vm.runInNewContext(source, context, { filename: 'accept-invite.js' });
   await new Promise(resolve => setImmediate(resolve));
@@ -98,12 +104,22 @@ test('conta confirmada salva nome e senha, aceita o convite e entra na escola', 
   fillForm(element);
   await element('onboardingForm').onsubmit({ preventDefault() {} });
   assert.equal(state.updates, 1);
+  assert.equal(state.welcomeAttempts, 1);
   assert.equal(state.accepted, true);
   assert.equal(state.preferenceRecord.whatsapp_e164, '+5561999999999');
   assert.equal(state.preferenceRecord.email_updates, true);
   assert.equal(state.preferenceRecord.whatsapp_updates, true);
   assert.equal(state.redirected, 'https://sistemacarometro.com.br/');
   assert.equal(element('success').classList.contains('hidden'), false);
+});
+
+test('falha nas boas-vindas não impede a entrada na escola', async () => {
+  const {element,state}=await start({welcomeFails:true});
+  fillForm(element);
+  await element('onboardingForm').onsubmit({preventDefault(){}});
+  assert.equal(state.welcomeAttempts,1);
+  assert.equal(state.accepted,true);
+  assert.equal(state.redirected,'https://sistemacarometro.com.br/');
 });
 
 test('sessão com e-mail não confirmado não libera o formulário de nome e senha', async () => {

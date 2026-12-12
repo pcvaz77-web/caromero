@@ -26,7 +26,7 @@
       video_url:form.elements.video_url.value.trim() || null,
       cover_url:form.elements.cover_url.value.trim() || null,
       target_roles:roles,
-      target_school_id:null
+      target_school_id:form.elements.target_school_id.value || null
     };
   }
   const fingerprint = item => JSON.stringify(item);
@@ -64,6 +64,7 @@
     const list = document.getElementById('platformCampaignList');
     const { data, error } = await db.from('platform_communication_campaigns')
       .select('id,title,status,created_at,submitted_at,provider_campaign_id')
+      .neq('id','00000000-0000-4000-8000-000000000001')
       .order('created_at',{ascending:false}).limit(30);
     if (error) { list.innerHTML = '<p class="error">Não foi possível carregar as campanhas.</p>'; return; }
     list.innerHTML = data?.length ? data.map(item => `<article class="platform-campaign-row">
@@ -83,7 +84,7 @@
       if (row.channel === 'email') counts[row.status]++;
       if (row.channel === 'whatsapp') wa[row.status]++;
     }
-    box.textContent = `E-mail: ${counts.submitted} aceitos pelo provedor, ${counts.failed} falhas. WhatsApp API: ${wa.submitted} aceitos pela Meta, ${wa.delivered} entregues, ${wa.failed} falhas, ${wa.skipped} ignorados. Os estados de entrega dependem do webhook; abrir uma conversa manual não comprova envio.`;
+    box.textContent = `E-mail: ${counts.submitted} aceitos pelo provedor, ${counts.failed} falhas. WhatsApp API: ${wa.submitted} aceitos pela Gupshup, ${wa.delivered} entregues, ${wa.failed} falhas, ${wa.skipped} ignorados. Os estados de entrega dependem do webhook; abrir uma conversa manual não comprova envio.`;
   }
   async function openCampaign(id, preserveFeedback=false) {
     const { data, error } = await db.from('platform_communication_campaigns')
@@ -97,11 +98,12 @@
     for (const field of ['title','email_subject','message_body','video_url','cover_url']) {
       form.elements[field].value = data[field] || '';
     }
+    form.elements.target_school_id.value = data.target_school_id || '';
     form.querySelectorAll('[name="campaignRole"]').forEach(input => {
       input.checked = data.target_roles?.includes(input.value) || false;
     });
     const draft = data.status === 'draft';
-    form.querySelectorAll('input,textarea').forEach(input => { input.disabled = !draft; });
+    form.querySelectorAll('input,textarea,select').forEach(input => { input.disabled = !draft; });
     document.getElementById('platformCampaignSave').disabled = !draft;
     document.getElementById('platformCampaignSendEmail').disabled = !draft;
     document.getElementById('platformCampaignPreviewButton').disabled = !draft;
@@ -225,7 +227,7 @@
     previewedFingerprint = null;
     const form = document.getElementById('platformCampaignForm');
     form.reset();
-    form.querySelectorAll('input,textarea').forEach(input => { input.disabled = false; });
+    form.querySelectorAll('input,textarea,select').forEach(input => { input.disabled = false; });
     ['platformCampaignSave','platformCampaignSendEmail','platformCampaignPreviewButton'].forEach(id => document.getElementById(id).disabled = false);
     showPreview(null);
     clearWhatsAppList();
@@ -239,6 +241,7 @@
     root().innerHTML = `<div class="platform-communications-grid">
       <section class="platform-panel"><div class="platform-panel-head"><div><h4>Criar comunicação</h4><p>Use para novidades, avisos, tutoriais, convites ou outros assuntos. O envio só começa após sua confirmação.</p></div><button id="platformCampaignNew" type="button" class="btn secondary">Novo rascunho</button></div>
         <form id="platformCampaignForm" class="platform-campaign-form">
+          <div class="field"><label for="platformCampaignSchool">Escola destinatária</label><select id="platformCampaignSchool" name="target_school_id"><option value="">Todas as escolas</option></select></div>
           <div class="field"><label for="platformCampaignTitle">Título da comunicação</label><input id="platformCampaignTitle" name="title" maxlength="120" required placeholder="Escreva o assunto da comunicação"></div>
           <div class="field"><label for="platformCampaignSubject">Assunto do e-mail (opcional)</label><input id="platformCampaignSubject" name="email_subject" maxlength="180" placeholder="Se vazio, será usado o título"></div>
           <div class="field"><label for="platformCampaignBody">Mensagem</label><textarea id="platformCampaignBody" name="message_body" rows="7" maxlength="3000" required placeholder="Escreva livremente o que deseja comunicar."></textarea></div>
@@ -253,12 +256,12 @@
       </section>
       <div><section class="platform-panel"><div class="platform-panel-head"><h4>Prévia do público</h4></div><div id="platformCampaignPreview" class="platform-campaign-preview"></div><p class="meta" style="padding:0 18px 18px">Somente pessoas com aceite para cada canal entram na contagem. Cada campanha por e-mail aceita até 100 destinatários nesta versão. O WhatsApp pelo aplicativo não é disparado pelo painel.</p></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Como ficará o e-mail</h4></div><div id="platformCampaignMessagePreview" class="platform-message-preview"></div></section>
-      <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>WhatsApp Business · envio manual</h4></div><p class="meta" style="padding:0 18px">Abra cada conversa com o texto pronto e confirme o envio no aplicativo. Somente contatos com aceite aparecem aqui. Para enviar com capa e botões aprovados, use a seção da API oficial abaixo após conectar a Meta.</p><div id="platformCampaignWhatsAppList" class="platform-campaign-list"></div></section>
+      <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>WhatsApp Business · envio manual</h4></div><p class="meta" style="padding:0 18px">Abra cada conversa com o texto pronto e confirme o envio no aplicativo. Somente contatos habilitados aparecem aqui. Para enviar com capa e botões aprovados, use a seção de envio automático pela Gupshup abaixo.</p><div id="platformCampaignWhatsAppList" class="platform-campaign-list"></div></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Histórico de envio</h4></div><p id="platformCampaignDeliverySummary" class="meta" style="padding:0 18px 18px">Abra uma campanha para ver o histórico.</p></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Campanhas</h4></div><div id="platformCampaignList" class="platform-campaign-list"></div></section></div>
     </div>`;
     const css = document.createElement('style');
-    css.textContent = '.platform-communications-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:18px}.platform-campaign-form{padding:20px;display:grid;gap:12px}.platform-campaign-form .field{display:grid;gap:5px}.platform-campaign-form input:not([type=checkbox]),.platform-campaign-form textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.platform-campaign-roles{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid #dbe3ef;border-radius:10px}.platform-campaign-roles legend{font-weight:750}.platform-campaign-roles label{display:flex;align-items:center;gap:5px}.platform-campaign-actions{display:flex;flex-wrap:wrap;gap:9px}.platform-campaign-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px}.platform-campaign-preview div{padding:14px;background:#f3f6fb;border-radius:10px}.platform-campaign-preview strong{display:block;font-size:25px}.platform-campaign-preview span{font-size:12px}.platform-message-preview{margin:18px;background:#eef2f8;border-radius:12px;padding:16px}.platform-message-brand{background:#17233a;color:white;font-weight:800;padding:18px}.platform-message-preview img{display:block;width:100%;height:auto}.platform-message-content{background:white;padding:20px}.platform-message-content small{color:#64748b}.platform-message-content h4{font-size:22px;margin:12px 0}.platform-message-content p{line-height:1.55;white-space:normal}.platform-message-content a{display:inline-block;background:#4b43d9;color:white;text-decoration:none;border-radius:8px;padding:11px 16px}.platform-campaign-list{padding:10px 18px}.platform-campaign-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e4e9f0}.platform-campaign-row small{display:block;color:#667085;margin-top:3px}@media(max-width:1000px){.platform-communications-grid{grid-template-columns:1fr}}@media(max-width:530px){.platform-campaign-preview{grid-template-columns:1fr 1fr}}';
+    css.textContent = '.platform-communications-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:18px}.platform-campaign-form{padding:20px;display:grid;gap:12px}.platform-campaign-form .field{display:grid;gap:5px}.platform-campaign-form input:not([type=checkbox]),.platform-campaign-form textarea,.platform-campaign-form select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.platform-campaign-roles{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid #dbe3ef;border-radius:10px}.platform-campaign-roles legend{font-weight:750}.platform-campaign-roles label{display:flex;align-items:center;gap:5px}.platform-campaign-actions{display:flex;flex-wrap:wrap;gap:9px}.platform-campaign-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px}.platform-campaign-preview div{padding:14px;background:#f3f6fb;border-radius:10px}.platform-campaign-preview strong{display:block;font-size:25px}.platform-campaign-preview span{font-size:12px}.platform-message-preview{margin:18px;background:#eef2f8;border-radius:12px;padding:16px}.platform-message-brand{background:#17233a;color:white;font-weight:800;padding:18px}.platform-message-preview img{display:block;width:100%;height:auto}.platform-message-content{background:white;padding:20px}.platform-message-content small{color:#64748b}.platform-message-content h4{font-size:22px;margin:12px 0}.platform-message-content p{line-height:1.55;white-space:normal}.platform-message-content a{display:inline-block;background:#4b43d9;color:white;text-decoration:none;border-radius:8px;padding:11px 16px}.platform-campaign-list{padding:10px 18px}.platform-campaign-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e4e9f0}.platform-campaign-row small{display:block;color:#667085;margin-top:3px}@media(max-width:1000px){.platform-communications-grid{grid-template-columns:1fr}}@media(max-width:530px){.platform-campaign-preview{grid-template-columns:1fr 1fr}}';
     document.head.appendChild(css);
     document.getElementById('platformCampaignForm').onsubmit = async event => { event.preventDefault(); await saveDraft(); };
     document.getElementById('platformCampaignNew').onclick = newDraft;
@@ -272,6 +275,17 @@
   }
   window.openPlatformCommunications = async () => {
     mount();
+    const schoolSelect = document.getElementById('platformCampaignSchool');
+    const selectedSchool = schoolSelect.value;
+    const {data:members,error:schoolsError} = await db.rpc('platform_list_siap_school_users');
+    if (!schoolsError) {
+      const schools = [...new Map((members || []).filter(item => item.school_id).map(item =>
+        [item.school_id, {id:item.school_id,name:item.school_name || 'Escola sem nome'}])).values()]
+        .sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+      schoolSelect.innerHTML = '<option value="">Todas as escolas</option>' + schools.map(school =>
+        `<option value="${safe(school.id)}">${safe(school.name)}</option>`).join('');
+      schoolSelect.value = selectedSchool;
+    } else feedback('Não foi possível carregar as escolas. Confira a conexão antes de enviar.',true);
     await loadCampaigns();
   };
 })();

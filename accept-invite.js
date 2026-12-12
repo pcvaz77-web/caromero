@@ -158,6 +158,13 @@ async function acceptInvitation() {
         : error.message);
       return;
     }
+    // A conta já foi criada. Falhas no provedor de mensagens não bloqueiam o acesso.
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try { await db.functions.invoke('platform-whatsapp-welcome', {body:{},signal:controller.signal}); }
+      finally { clearTimeout(timeout); }
+    } catch (welcomeError) { console.warn('Boas-vindas pendentes', welcomeError); }
     try { sessionStorage.removeItem('carometroInviteToken'); } catch {}
     $('sessionBox').classList.add('hidden');
     $('authBox').classList.add('hidden');
