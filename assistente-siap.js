@@ -51,6 +51,7 @@
   if (institutionalAccess) {
     document.body.classList.add('institutional-access');
     document.querySelector('[data-public-checkout]')?.setAttribute('hidden', '');
+    document.querySelector('.plans-shortcut')?.setAttribute('hidden', '');
     const institutionalInstall = document.getElementById('acesso-institucional');
     institutionalInstall?.removeAttribute('hidden');
     document.querySelectorAll('a[href="#planos"]').forEach(link => {
@@ -91,8 +92,8 @@
       if (blackFriday) {
         document.body.classList.add('black-friday-active');
         document.getElementById('blackFridayBanner')?.removeAttribute('hidden');
-        document.querySelector('.pricing-section .section-heading .eyebrow').textContent = 'BLACK FRIDAY · OFERTAS ATIVAS';
-        document.querySelector('.pricing-section .section-heading h2').textContent = 'Aproveite os preços de Black Friday';
+        document.querySelector('.pricing-section .section-heading .eyebrow').textContent = 'OFERTAS ATIVAS';
+        document.querySelector('.pricing-section .section-heading h2').textContent = 'Escolha seu plano';
       }
       (data || []).forEach(plan => {
         const button = document.querySelector(`[data-assistant-plan="${plan.plan_key}"]`);
@@ -109,7 +110,7 @@
           card.querySelector('.price').before(oldPrice);
           const badge = document.createElement('span');
           badge.className = 'black-friday-tag';
-          badge.textContent = 'Oferta Black Friday';
+          badge.textContent = 'Oferta especial';
           card.prepend(badge);
         }
         button.disabled = false;
