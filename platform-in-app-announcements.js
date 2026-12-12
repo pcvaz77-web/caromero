@@ -804,9 +804,7 @@
     setOwnerKind('campaign');
   }
 
-  const openCampaignCommunications = window.openPlatformCommunications;
-  window.openPlatformCommunications = async (...args) => {
-    await openCampaignCommunications?.(...args);
+  window.openPlatformAnnouncements = async () => {
     mountOwner();
     await loadOwnerRows();
   };

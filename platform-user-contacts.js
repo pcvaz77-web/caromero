@@ -52,7 +52,10 @@
       <div class="platform-user-contact-schools">${sorted.map(([schoolId,school])=>`<details data-contact-school="${esc(schoolId)}" ${openSchools.has(schoolId)?'open':''}><summary><strong>${esc(school.name||'Escola sem nome')}</strong><span>${school.people.length} usuário(s)</span></summary>
       <div class="platform-user-contact-list">${school.people.sort((a,b)=>String(a.full_name||a.email||'').localeCompare(String(b.full_name||b.email||''),'pt-BR')).map(item=>`<article><div><strong>${esc(item.full_name||'Nome não informado')}</strong><span>${esc(roleName[item.member_role]||item.member_role||'Usuário')}${item.member_status!=='active'?' · Vínculo suspenso':''}</span><a href="${gmail}${encodeURIComponent(item.email||'')}" target="_blank" rel="noopener noreferrer" title="Escrever pelo Gmail">✉ ${esc(item.email||'E-mail não informado')}</a></div>${phoneMarkup(item.user_id)}</article>`).join('')}</div></details>`).join('')}</div>`;
     root.querySelectorAll('[data-contact-school]').forEach(details=>details.ontoggle=()=>{
-      if(details.open) openSchools.add(details.dataset.contactSchool); else openSchools.delete(details.dataset.contactSchool);
+      if(details.open) {
+        openSchools.add(details.dataset.contactSchool);
+        window.platformCampaignSelectSchool?.(details.dataset.contactSchool);
+      } else openSchools.delete(details.dataset.contactSchool);
     });
   }
   async function open(){

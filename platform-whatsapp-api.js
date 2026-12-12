@@ -13,7 +13,7 @@
   };
   const attrSafe = value => safe(value).replace(/"/g,'&quot;').replace(/'/g,'&#39;');
   const form = () => byId('platformCampaignForm');
-  const campaignId = () => byId('platformCommunicationsRoot')?.dataset.campaignId || '';
+  const campaignId = () => byId('platformCampaignRoot')?.dataset.campaignId || '';
   const currentTemplate = () => {
     const value=byId('platformMetaTemplate')?.value;
     return value === '' || value == null ? null : templates[Number(value)] || null;
@@ -128,6 +128,7 @@
     if (error) { status('Não foi possível enviar a capa. A área de imagens precisa estar ativada.',true); button.disabled=false; return; }
     const {data}=db.storage.from('communication-covers').getPublicUrl(path);
     form().elements.cover_url.value=data.publicUrl;
+    form().elements.cover_url.dataset.autoThumbnail='false';
     form().elements.cover_url.dispatchEvent(new Event('input',{bubbles:true}));
     input.value='';
     button.disabled=false;
@@ -161,7 +162,7 @@
     byId('platformMetaUploadCover').onclick=uploadCover;
     form().addEventListener('input',()=>{invalidate();renderTemplate();});
     byId('platformCampaignNew').addEventListener('click',invalidate);
-    new MutationObserver(invalidate).observe(byId('platformCommunicationsRoot'),{
+    new MutationObserver(invalidate).observe(byId('platformCampaignRoot'),{
       attributes:true,attributeFilter:['data-campaign-id']
     });
     loadTemplates();

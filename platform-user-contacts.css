@@ -1,4 +1,16 @@
 .platform-user-contact-schools{display:grid;gap:12px}
+.platform-user-contacts-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.platform-user-contacts-layout>div{min-width:0}
+.platform-user-contacts-layout .platform-page-heading{margin-bottom:14px}
+.platform-user-contacts-layout .platform-page-heading h3{font-size:20px}
+.platform-user-contacts-layout .platform-page-heading p{font-size:13px}
+.platform-user-contacts-layout .platform-user-contact-schools{gap:8px}
+.platform-user-contacts-layout .platform-user-contact-schools>details>summary{padding:11px 14px}
+.platform-user-contacts-layout .platform-user-contact-list{gap:7px;padding:0 10px 10px}
+.platform-user-contacts-layout .platform-user-contact-list>article{grid-template-columns:1fr;padding:11px}
+.platform-user-contacts-layout .platform-user-phone{gap:6px}
+.platform-user-contacts-layout .platform-user-phone label{min-width:140px}
+.platform-user-contacts-layout .platform-user-phone .btn,.platform-user-contacts-layout .platform-user-whatsapp{min-height:34px;padding:6px 9px}
 .platform-user-contact-schools>details{border:1px solid #d8e2f2;border-radius:14px;background:#fff;box-shadow:0 4px 14px #182c4912;overflow:hidden}
 .platform-user-contact-schools>details>summary{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:17px 20px;cursor:pointer;color:#19345e}
 .platform-user-contact-schools>details>summary span{color:#667085;font-size:13px}
@@ -21,3 +33,4 @@
 .platform-siap-customer-contact .platform-user-phone{gap:6px}
 .platform-siap-customer-contact .platform-user-phone label{min-width:130px}
 @media(max-width:700px){.platform-user-contact-list>article{grid-template-columns:1fr}.platform-user-contact-schools>details>summary{padding:14px}.platform-user-contact-list{padding:0 10px 10px}}
+@media(max-width:1050px){.platform-user-contacts-layout{grid-template-columns:1fr}}

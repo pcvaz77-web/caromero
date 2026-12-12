@@ -12,8 +12,30 @@
   let selectedId = null;
   let previewedFingerprint = null;
   let initialized = false;
+  let requestedSchool = null;
 
-  function root() { return document.getElementById('platformCommunicationsRoot'); }
+  function root() { return document.getElementById('platformCampaignRoot'); }
+  function youtubeThumbnail(value) {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.toLowerCase();
+      let id = '';
+      if (host === 'youtu.be' || host === 'www.youtu.be') id = url.pathname.slice(1).split('/')[0];
+      if (['youtube.com','www.youtube.com','m.youtube.com'].includes(host)) {
+        id = url.pathname === '/watch' ? url.searchParams.get('v') : url.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/)?.[1];
+      }
+      return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
+    } catch { return ''; }
+  }
+  function syncYoutubeCover() {
+    const form = document.getElementById('platformCampaignForm');
+    const cover = form.elements.cover_url;
+    const thumbnail = youtubeThumbnail(form.elements.video_url.value.trim());
+    if (cover.dataset.autoThumbnail === 'true') cover.value = thumbnail;
+    else if (!cover.value && thumbnail) { cover.value = thumbnail; cover.dataset.autoThumbnail = 'true'; }
+    const hint = document.getElementById('platformCampaignThumbnailHint');
+    hint.textContent = thumbnail ? 'Capa do YouTube detectada. Ela aparece na prévia e pode ser substituída por outra imagem.' : '';
+  }
   function fields() {
     const form = document.getElementById('platformCampaignForm');
     const roles = [...form.querySelectorAll('[name="campaignRole"]:checked')].map(input => input.value);
@@ -88,6 +110,8 @@
     for (const field of ['title','email_subject','message_body','video_url','cover_url']) {
       form.elements[field].value = data[field] || '';
     }
+    form.elements.cover_url.dataset.autoThumbnail = youtubeThumbnail(data.video_url) === (data.cover_url || '') ? 'true' : 'false';
+    syncYoutubeCover();
     form.elements.target_school_id.value = data.target_school_id || '';
     form.querySelectorAll('[name="campaignRole"]').forEach(input => {
       input.checked = data.target_roles?.includes(input.value) || false;
@@ -165,6 +189,9 @@
     previewedFingerprint = null;
     const form = document.getElementById('platformCampaignForm');
     form.reset();
+    root().dataset.channel = 'email';
+    form.elements.cover_url.dataset.autoThumbnail = 'false';
+    syncYoutubeCover();
     form.querySelectorAll('input,textarea,select').forEach(input => { input.disabled = false; });
     ['platformCampaignSave','platformCampaignSendEmail','platformCampaignPreviewButton'].forEach(id => document.getElementById(id).disabled = false);
     showPreview(null);
@@ -175,33 +202,38 @@
   function mount() {
     if (initialized || !root()) return;
     initialized = true;
+    root().dataset.channel = 'email';
     root().innerHTML = `<div class="platform-communications-grid">
       <div id="platformCampaignComposeColumn">
-      <section class="platform-panel"><div class="platform-panel-head"><div><h4>Criar comunicação</h4><p>Use para novidades, avisos, tutoriais, convites ou outros assuntos. O envio só começa após sua confirmação.</p></div><button id="platformCampaignNew" type="button" class="btn secondary">Novo rascunho</button></div>
+      <section class="platform-panel"><div class="platform-panel-head"><div><h4>Enviar mensagens</h4><p>Escolha a escola, o canal e prepare uma mensagem para seus usuários.</p></div><button id="platformCampaignNew" type="button" class="btn secondary">Novo rascunho</button></div>
         <form id="platformCampaignForm" class="platform-campaign-form">
           <div class="field"><label for="platformCampaignSchool">Escola destinatária</label><select id="platformCampaignSchool" name="target_school_id"><option value="">Todas as escolas</option></select></div>
+          <div class="field"><label for="platformCampaignChannel">Enviar por</label><select id="platformCampaignChannel"><option value="email">E-mail</option><option value="whatsapp">WhatsApp</option></select></div>
           <div class="field"><label for="platformCampaignTitle">Título da comunicação</label><input id="platformCampaignTitle" name="title" maxlength="120" required placeholder="Escreva o assunto da comunicação"></div>
-          <div class="field"><label for="platformCampaignSubject">Assunto do e-mail (opcional)</label><input id="platformCampaignSubject" name="email_subject" maxlength="180" placeholder="Se vazio, será usado o título"></div>
+          <div class="field platform-email-only"><label for="platformCampaignSubject">Assunto do e-mail (opcional)</label><input id="platformCampaignSubject" name="email_subject" maxlength="180" placeholder="Se vazio, será usado o título"></div>
           <div class="field"><label for="platformCampaignBody">Mensagem</label><textarea id="platformCampaignBody" name="message_body" rows="7" maxlength="3000" required placeholder="Escreva livremente o que deseja comunicar."></textarea></div>
-          <div class="field"><label for="platformCampaignVideo">Link público (opcional): página, vídeo ou tutorial</label><input id="platformCampaignVideo" name="video_url" type="url" placeholder="https://..."></div>
+          <div class="field"><label for="platformCampaignVideo">Link do YouTube ou outra página (opcional)</label><input id="platformCampaignVideo" name="video_url" type="url" placeholder="https://www.youtube.com/watch?v=..."><small id="platformCampaignThumbnailHint"></small></div>
           <div class="field"><label for="platformCampaignCover">Imagem de capa pública (opcional)</label><input id="platformCampaignCover" name="cover_url" type="url" placeholder="https://..."></div>
           <fieldset class="platform-campaign-roles"><legend>Destinatários com conta ativa</legend>
             ${Object.entries(roleLabels).map(([key,label]) => `<label><input name="campaignRole" type="checkbox" value="${key}" checked> ${label}</label>`).join('')}
           </fieldset>
-          <div class="platform-campaign-actions"><button id="platformCampaignSave" class="btn secondary" type="submit">Salvar rascunho</button><button id="platformCampaignPreviewButton" class="btn secondary" type="button">Ver público</button><button id="platformCampaignSendEmail" class="btn primary" type="button">Enviar por e-mail</button></div>
+          <div class="platform-campaign-actions"><button id="platformCampaignSave" class="btn secondary" type="submit">Salvar rascunho</button><button id="platformCampaignPreviewButton" class="btn secondary platform-email-only" type="button">Ver público</button><button id="platformCampaignSendEmail" class="btn primary platform-email-only" type="button">Enviar por e-mail</button></div>
           <p id="platformCampaignFeedback" class="meta" role="status">Crie uma campanha para começar.</p>
         </form>
       </section></div>
       <div><section class="platform-panel"><div class="platform-panel-head"><h4>Prévia do público</h4></div><div id="platformCampaignPreview" class="platform-campaign-preview"></div><p class="meta" style="padding:0 18px 18px">Somente pessoas aptas para cada canal entram na contagem. Cada campanha aceita até 100 destinatários nesta versão. O WhatsApp é enviado pela Gupshup com um modelo aprovado.</p></section>
-      <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Como ficará o e-mail</h4></div><div id="platformCampaignMessagePreview" class="platform-message-preview"></div></section>
+      <section class="platform-panel platform-email-only" style="margin-top:16px"><div class="platform-panel-head"><h4>Como ficará o e-mail</h4></div><div id="platformCampaignMessagePreview" class="platform-message-preview"></div></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Histórico de envio</h4></div><p id="platformCampaignDeliverySummary" class="meta" style="padding:0 18px 18px">Abra uma campanha para ver o histórico.</p></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Campanhas</h4></div><div id="platformCampaignList" class="platform-campaign-list"></div></section></div>
     </div>`;
     const css = document.createElement('style');
-    css.textContent = '.platform-communications-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(300px,1fr);gap:18px}.platform-campaign-form{padding:20px;display:grid;gap:12px}.platform-campaign-form .field{display:grid;gap:5px}.platform-campaign-form input:not([type=checkbox]),.platform-campaign-form textarea,.platform-campaign-form select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.platform-campaign-roles{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid #dbe3ef;border-radius:10px}.platform-campaign-roles legend{font-weight:750}.platform-campaign-roles label{display:flex;align-items:center;gap:5px}.platform-campaign-actions{display:flex;flex-wrap:wrap;gap:9px}.platform-campaign-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px}.platform-campaign-preview div{padding:14px;background:#f3f6fb;border-radius:10px}.platform-campaign-preview strong{display:block;font-size:25px}.platform-campaign-preview span{font-size:12px}.platform-message-preview{margin:18px;background:#eef2f8;border-radius:12px;padding:16px}.platform-message-brand{background:#17233a;color:white;font-weight:800;padding:18px}.platform-message-preview img{display:block;width:100%;height:auto}.platform-message-content{background:white;padding:20px}.platform-message-content small{color:#64748b}.platform-message-content h4{font-size:22px;margin:12px 0}.platform-message-content p{line-height:1.55;white-space:normal}.platform-message-content a{display:inline-block;background:#4b43d9;color:white;text-decoration:none;border-radius:8px;padding:11px 16px}.platform-campaign-list{padding:10px 18px}.platform-campaign-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e4e9f0}.platform-campaign-row small{display:block;color:#667085;margin-top:3px}@media(max-width:1000px){.platform-communications-grid{grid-template-columns:1fr}}@media(max-width:530px){.platform-campaign-preview{grid-template-columns:1fr 1fr}}';
+    css.textContent = '.platform-communications-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.platform-campaign-form{padding:20px;display:grid;gap:12px}.platform-campaign-form .field{display:grid;gap:5px}.platform-campaign-form input:not([type=checkbox]),.platform-campaign-form textarea,.platform-campaign-form select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px;font:inherit}.platform-campaign-roles{display:flex;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid #dbe3ef;border-radius:10px}.platform-campaign-roles legend{font-weight:750}.platform-campaign-roles label{display:flex;align-items:center;gap:5px}.platform-campaign-actions{display:flex;flex-wrap:wrap;gap:9px}.platform-campaign-preview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:18px}.platform-campaign-preview div{padding:14px;background:#f3f6fb;border-radius:10px}.platform-campaign-preview strong{display:block;font-size:25px}.platform-campaign-preview span{font-size:12px}.platform-message-preview{margin:18px;background:#eef2f8;border-radius:12px;padding:16px}.platform-message-brand{background:#17233a;color:white;font-weight:800;padding:18px}.platform-message-preview img{display:block;width:100%;height:auto}.platform-message-content{background:white;padding:20px}.platform-message-content small{color:#64748b}.platform-message-content h4{font-size:22px;margin:12px 0}.platform-message-content p{line-height:1.55;white-space:normal}.platform-message-content a{display:inline-block;background:#4b43d9;color:white;text-decoration:none;border-radius:8px;padding:11px 16px}.platform-campaign-list{padding:10px 18px}.platform-campaign-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #e4e9f0}.platform-campaign-row small{display:block;color:#667085;margin-top:3px}#platformCampaignRoot[data-channel="whatsapp"] .platform-email-only,#platformCampaignRoot[data-channel="email"] #platformMetaPanel{display:none!important}@media(max-width:530px){.platform-campaign-preview{grid-template-columns:1fr 1fr}}';
     document.head.appendChild(css);
     document.getElementById('platformCampaignForm').onsubmit = async event => { event.preventDefault(); await saveDraft(); };
     document.getElementById('platformCampaignNew').onclick = newDraft;
+    document.getElementById('platformCampaignChannel').onchange = event => { root().dataset.channel = event.target.value; };
+    document.getElementById('platformCampaignVideo').addEventListener('input', syncYoutubeCover);
+    document.getElementById('platformCampaignCover').addEventListener('input', event => { if (event.isTrusted) event.target.dataset.autoThumbnail = 'false'; });
     document.getElementById('platformCampaignForm').addEventListener('input', () => { previewedFingerprint = null; renderMessagePreview(); });
     document.getElementById('platformCampaignPreviewButton').onclick = requestPreview;
     document.getElementById('platformCampaignSendEmail').onclick = sendEmail;
@@ -219,8 +251,17 @@
         .sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
       schoolSelect.innerHTML = '<option value="">Todas as escolas</option>' + schools.map(school =>
         `<option value="${safe(school.id)}">${safe(school.name)}</option>`).join('');
-      schoolSelect.value = selectedSchool;
+      schoolSelect.value = requestedSchool ?? selectedSchool;
+      requestedSchool = null;
     } else feedback('Não foi possível carregar as escolas. Confira a conexão antes de enviar.',true);
     await loadCampaigns();
+  };
+  window.platformCampaignSelectSchool = schoolId => {
+    const select = document.getElementById('platformCampaignSchool');
+    if (!select) { requestedSchool = schoolId; return; }
+    if (select.disabled) newDraft();
+    if (![...select.options].some(option => option.value === schoolId)) { requestedSchool = schoolId; return; }
+    select.value = schoolId;
+    select.dispatchEvent(new Event('input',{bubbles:true}));
   };
 })();
