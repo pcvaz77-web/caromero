@@ -5,7 +5,6 @@
   let templates = [];
   let previewFingerprint = null;
   let eligible = 0;
-  let metaReady = false;
   const byId = id => document.getElementById(id);
   const safe = value => {
     const span = document.createElement('span');
@@ -61,68 +60,15 @@
     select.innerHTML='<option value="">Carregando modelos...</option>';
     const {data,error}=await db.functions.invoke('platform-whatsapp-campaign',{body:{action:'templates'}});
     if (error || !data?.ok) {
-      metaReady=false;
       select.innerHTML='<option value="">API do WhatsApp não conectada</option>';
       status('A conexão com a API ou um modelo aprovado ainda está pendente. O envio automático está desativado.',true);
       return;
     }
     templates=data.templates||[];
-    metaReady=true;
     select.innerHTML='<option value="">Selecione um modelo aprovado</option>' + templates.map((t,i)=>
       `<option value="${i}">${safe(t.name)} · ${safe(t.language)} · ${safe(t.category)}</option>`).join('');
     status(templates.length?'Selecione um modelo. O texto livre entra no campo variável {{1}} aprovado para WhatsApp.':'Ainda não há modelos aprovados compatíveis.',!templates.length);
     renderTemplate();
-    const toggle=byId('platformBotEnabled');
-    if (toggle) toggle.disabled=false;
-  }
-  function botStatus(message,danger=false) {
-    const node=byId('platformBotStatus');
-    if (!node) return;
-    node.textContent=message;
-    node.style.color=danger?'#b42318':'';
-  }
-  async function loadBotSettings() {
-    const {data,error}=await db.from('platform_whatsapp_bot_settings').select('*').eq('id',true).maybeSingle();
-    if (error || !data) {
-      botStatus('Configuração do atendimento ainda não foi ativada no banco. Nenhum menu automático será enviado.',true);
-      return;
-    }
-    const bot=byId('platformBotForm');
-    for (const name of ['greeting','link1_label','link1_url','link2_label','link2_url','attendant_label'])
-      bot.elements[name].value=data[name]||'';
-    bot.elements.enabled.checked=Boolean(data.enabled);
-    bot.elements.enabled.disabled=!metaReady && !data.enabled;
-    botStatus(data.enabled?'Menu habilitado no painel. Confirme a entrega com uma mensagem de teste no número conectado.':
-      'Menu desativado. Salve os textos e links; ative após conectar a API ao número de atendimento.');
-    const history=byId('platformBotHistory');
-    const result=await db.from('platform_whatsapp_bot_events')
-      .select('action,status,error_code,created_at').order('created_at',{ascending:false}).limit(10);
-    if (!result.error) history.textContent=result.data?.length
-      ?result.data.map(item=>`${new Date(item.created_at).toLocaleString('pt-BR')}: ${item.action} · ${item.status==='sent'?'aceito pela API':item.status}${item.error_code?` (${item.error_code})`:''}`).join('\n')
-      :'Nenhuma interação automática ainda.';
-  }
-  async function saveBotSettings(event) {
-    event.preventDefault();
-    const bot=byId('platformBotForm');
-    const value=Object.fromEntries(new FormData(bot).entries());
-    value.enabled=bot.elements.enabled.checked;
-    if (value.enabled && !metaReady) {
-      botStatus('Conecte a API do WhatsApp antes de ativar as respostas automáticas.',true);
-      return;
-    }
-    for (const key of ['link1_url','link2_url']) {
-      try {
-        const link=new URL(value[key]);
-        if (link.protocol!=='https:' || link.username || link.password) throw new Error();
-      } catch { botStatus('Os dois destinos precisam ser links HTTPS válidos.',true); return; }
-    }
-    const button=byId('platformBotSave');
-    button.disabled=true;
-    const {data,error}=await db.from('platform_whatsapp_bot_settings')
-      .update({...value,updated_at:new Date().toISOString()}).eq('id',true).select('id').single();
-    button.disabled=false;
-    if (error || !data) { botStatus('Não foi possível salvar o menu de atendimento.',true); return; }
-    botStatus(value.enabled?'Menu habilitado no painel. Confirme a entrega com uma mensagem de teste no número conectado.':'Menu salvo e desativado.');
   }
   async function savedCampaignMatchesForm() {
     const id=campaignId();
@@ -193,7 +139,7 @@
     panel.id='platformMetaPanel';
     panel.className='platform-panel';
     panel.style.marginTop='16px';
-    panel.innerHTML=`<div class="platform-panel-head"><h4>Envio automático pelo WhatsApp oficial</h4></div>
+    panel.innerHTML=`<div class="platform-panel-head"><h4>Enviar pelo WhatsApp</h4></div>
       <div class="platform-campaign-form">
         <p>Escreva sua mensagem no rascunho, escolha a capa e o link. O envio pelo WhatsApp passa pela Gupshup e exige um modelo aprovado pela Meta; os botões aparecem conforme esse modelo.</p>
         <div class="field"><label for="platformMetaTemplate">Modelo aprovado para WhatsApp</label><select id="platformMetaTemplate" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px"><option value="">Verificando conexão...</option></select></div>
@@ -203,24 +149,7 @@
         <a href="https://whatsappbusiness.com/pt-br/products/platform-pricing/" target="_blank" rel="noopener">Ver tarifas oficiais da Meta</a>
         <p id="platformMetaStatus" role="status">Aguardando conexão.</p>
       </div>`;
-    const history=byId('platformCampaignDeliverySummary')?.closest('.platform-panel');
-    history?.parentNode.insertBefore(panel,history);
-    const botPanel=document.createElement('section');
-    botPanel.className='platform-panel';
-    botPanel.style.marginTop='16px';
-    botPanel.innerHTML=`<div class="platform-panel-head"><h4>Atendimento automático no mesmo número</h4></div>
-      <form id="platformBotForm" class="platform-campaign-form">
-        <p>Quando alguém escrever para o WhatsApp do Assistente SIAP, o menu oferece Conhecer planos, Ajuda e Baixar extensão. As opções de página enviam um botão de link; Ajuda pausa o menu por 24 horas para atendimento humano. A pessoa pode escrever MENU para ver as opções novamente. Este bot para após 500 tentativas de resposta no mês; confira no painel da Meta o consumo total do número antes de ativá-lo.</p>
-        <label><input id="platformBotEnabled" name="enabled" type="checkbox" disabled> Ativar menu automático</label>
-        <div class="field"><label for="platformBotGreeting">Mensagem inicial</label><textarea id="platformBotGreeting" name="greeting" rows="3" minlength="10" maxlength="900" required></textarea></div>
-        <div class="field"><label for="platformBotLink1Label">Primeira opção</label><input id="platformBotLink1Label" name="link1_label" maxlength="20" required><label for="platformBotLink1Url">Link da primeira opção</label><input id="platformBotLink1Url" name="link1_url" type="url" placeholder="https://..." maxlength="500" required></div>
-        <div class="field"><label for="platformBotAttendant">Segunda opção: ajuda</label><input id="platformBotAttendant" name="attendant_label" maxlength="20" required></div>
-        <div class="field"><label for="platformBotLink2Label">Terceira opção</label><input id="platformBotLink2Label" name="link2_label" maxlength="20" required><label for="platformBotLink2Url">Link da terceira opção</label><input id="platformBotLink2Url" name="link2_url" type="url" placeholder="https://..." maxlength="500" required></div>
-        <div><button id="platformBotSave" class="btn secondary" type="submit">Salvar menu</button></div>
-        <p id="platformBotStatus" role="status">Carregando configuração...</p>
-        <small id="platformBotHistory" style="white-space:pre-line"></small>
-      </form>`;
-    panel.after(botPanel);
+    byId('platformCampaignComposeColumn').appendChild(panel);
     const coverInput=form().elements.cover_url;
     const upload=document.createElement('div');
     upload.className='field';
@@ -230,14 +159,12 @@
     byId('platformMetaPreview').onclick=preview;
     byId('platformMetaSend').onclick=send;
     byId('platformMetaUploadCover').onclick=uploadCover;
-    byId('platformBotForm').onsubmit=saveBotSettings;
     form().addEventListener('input',()=>{invalidate();renderTemplate();});
     byId('platformCampaignNew').addEventListener('click',invalidate);
     new MutationObserver(invalidate).observe(byId('platformCommunicationsRoot'),{
       attributes:true,attributeFilter:['data-campaign-id']
     });
     loadTemplates();
-    loadBotSettings();
   }
   window.openPlatformCommunications=async (...args)=>{
     await originalOpen(...args);

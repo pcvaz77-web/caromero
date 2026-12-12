@@ -10,7 +10,6 @@
     return div.innerHTML;
   };
   let selectedId = null;
-  let selectedStatus = 'draft';
   let previewedFingerprint = null;
   let initialized = false;
 
@@ -34,14 +33,6 @@
     const node = document.getElementById('platformCampaignFeedback');
     node.textContent = message;
     node.classList.toggle('error', danger);
-  }
-  function clearWhatsAppList() {
-    const list = document.getElementById('platformCampaignWhatsAppList');
-    if (list) list.replaceChildren();
-  }
-  function whatsAppMessage(item) {
-    return [item.message_body, item.video_url ? `Saiba mais: ${item.video_url}` : '',
-      'Para parar de receber comunicados pelo WhatsApp, responda SAIR.'].filter(Boolean).join('\n\n');
   }
   function showPreview(data) {
     const box = document.getElementById('platformCampaignPreview');
@@ -91,7 +82,6 @@
       .select('*').eq('id',id).single();
     if (error || !data) { feedback('Não foi possível abrir a campanha.',true); return; }
     selectedId = data.id;
-    selectedStatus = data.status;
     root().dataset.campaignId = data.id;
     previewedFingerprint = null;
     const form = document.getElementById('platformCampaignForm');
@@ -109,7 +99,6 @@
     document.getElementById('platformCampaignPreviewButton').disabled = !draft;
     if (!preserveFeedback) feedback(draft ? 'Rascunho carregado. Confira e faça a prévia antes de enviar.' : 'Esta campanha já foi submetida e não pode ser editada.');
     showPreview(null);
-    clearWhatsAppList();
     renderMessagePreview();
     await loadDeliverySummary(id);
     root()?.scrollIntoView({behavior:'smooth',block:'start'});
@@ -130,7 +119,6 @@
     const { data, error } = await query.select('id').single();
     if (error || !data) { feedback('Não foi possível salvar o rascunho.',true); return false; }
     selectedId = data.id;
-    selectedStatus = 'draft';
     root().dataset.campaignId = data.id;
     previewedFingerprint = null;
     feedback('Rascunho salvo.');
@@ -171,58 +159,8 @@
     await loadCampaigns();
     if (selectedId) await openCampaign(selectedId,true);
   }
-  async function copyWhatsApp() {
-    const item = fields();
-    if (!item.message_body) { feedback('Escreva a mensagem antes de copiar.',true); return; }
-    const message = whatsAppMessage(item);
-    try {
-      await navigator.clipboard.writeText(message);
-      feedback('Mensagem copiada. Envie somente a contatos que aceitaram novidades por WhatsApp. Respostas SAIR precisam ser registradas nas preferências.');
-    } catch { feedback('Não foi possível copiar. Verifique a permissão da área de transferência.',true); }
-  }
-  async function listWhatsAppRecipients() {
-    if (selectedStatus === 'draft' && !await saveDraft()) return;
-    if (!selectedId) { feedback('Abra uma campanha para consultar os contatos.',true); return; }
-    const {data,error} = await db.functions.invoke('platform-campaign-dispatch',{
-      body:{action:'whatsapp_recipients',campaignId:selectedId}
-    });
-    if (error || !data?.ok) { feedback('Não foi possível consultar os contatos com aceite para WhatsApp.',true); return; }
-    const list = document.getElementById('platformCampaignWhatsAppList');
-    const recipients = data.recipients || [];
-    list.innerHTML = recipients.length ? recipients.map((person,index) => `<div class="platform-campaign-row">
-      <div><strong>${safe(person.name || 'Usuário do Carômetro')}</strong><small>${safe(person.phone)}</small></div>
-      <div class="platform-campaign-actions"><button type="button" class="btn secondary" data-wa-recipient="${index}">Abrir conversa</button><button type="button" class="btn secondary" data-wa-optout="${index}">Registrar SAIR</button></div>
-    </div>`).join('') : '<p class="meta">Nenhum contato aceitou novidades por WhatsApp neste público.</p>';
-    list.querySelectorAll('[data-wa-recipient]').forEach(button => {
-      button.onclick = () => {
-        const person = recipients[Number(button.dataset.waRecipient)];
-        const digits = String(person?.phone || '').replace(/\D/g,'');
-        if (!digits) return;
-        window.open(`https://wa.me/${digits}?text=${encodeURIComponent(whatsAppMessage(fields()))}`,'_blank','noopener');
-      };
-    });
-    list.querySelectorAll('[data-wa-optout]').forEach(button => {
-      button.onclick = async () => {
-        const person = recipients[Number(button.dataset.waOptout)];
-        if (!person || !confirm(`Registrar que ${person.name || person.phone} pediu para parar de receber novidades por WhatsApp?`)) return;
-        button.disabled = true;
-        const {data:result,error:optoutError} = await db.functions.invoke('platform-campaign-dispatch',{
-          body:{action:'optout_whatsapp',campaignId:selectedId,userId:person.userId}
-        });
-        if (optoutError || !result?.ok) {
-          button.disabled = false;
-          feedback('Não foi possível registrar o pedido de SAIR.',true);
-          return;
-        }
-        button.closest('.platform-campaign-row')?.remove();
-        feedback('Pedido de SAIR registrado. Este contato não será incluído em novas campanhas de WhatsApp.');
-      };
-    });
-    feedback(`Contatos com aceite: ${data.total || 0}. Exibindo até 100 para abertura individual no WhatsApp Business. Registre manualmente pedidos de SAIR.`);
-  }
   function newDraft() {
     selectedId = null;
-    selectedStatus = 'draft';
     root().dataset.campaignId = '';
     previewedFingerprint = null;
     const form = document.getElementById('platformCampaignForm');
@@ -230,7 +168,6 @@
     form.querySelectorAll('input,textarea,select').forEach(input => { input.disabled = false; });
     ['platformCampaignSave','platformCampaignSendEmail','platformCampaignPreviewButton'].forEach(id => document.getElementById(id).disabled = false);
     showPreview(null);
-    clearWhatsAppList();
     renderMessagePreview();
     document.getElementById('platformCampaignDeliverySummary').textContent = 'Abra uma campanha para ver o histórico.';
     feedback('Novo rascunho.');
@@ -239,6 +176,7 @@
     if (initialized || !root()) return;
     initialized = true;
     root().innerHTML = `<div class="platform-communications-grid">
+      <div id="platformCampaignComposeColumn">
       <section class="platform-panel"><div class="platform-panel-head"><div><h4>Criar comunicação</h4><p>Use para novidades, avisos, tutoriais, convites ou outros assuntos. O envio só começa após sua confirmação.</p></div><button id="platformCampaignNew" type="button" class="btn secondary">Novo rascunho</button></div>
         <form id="platformCampaignForm" class="platform-campaign-form">
           <div class="field"><label for="platformCampaignSchool">Escola destinatária</label><select id="platformCampaignSchool" name="target_school_id"><option value="">Todas as escolas</option></select></div>
@@ -250,13 +188,12 @@
           <fieldset class="platform-campaign-roles"><legend>Destinatários com conta ativa</legend>
             ${Object.entries(roleLabels).map(([key,label]) => `<label><input name="campaignRole" type="checkbox" value="${key}" checked> ${label}</label>`).join('')}
           </fieldset>
-          <div class="platform-campaign-actions"><button id="platformCampaignSave" class="btn secondary" type="submit">Salvar rascunho</button><button id="platformCampaignPreviewButton" class="btn secondary" type="button">Ver público</button><button id="platformCampaignSendEmail" class="btn primary" type="button">Enviar por e-mail</button><button id="platformCampaignListWhatsApp" class="btn secondary" type="button">Contatos para WhatsApp</button><button id="platformCampaignCopyWhatsApp" class="btn secondary" type="button">Copiar mensagem</button></div>
+          <div class="platform-campaign-actions"><button id="platformCampaignSave" class="btn secondary" type="submit">Salvar rascunho</button><button id="platformCampaignPreviewButton" class="btn secondary" type="button">Ver público</button><button id="platformCampaignSendEmail" class="btn primary" type="button">Enviar por e-mail</button></div>
           <p id="platformCampaignFeedback" class="meta" role="status">Crie uma campanha para começar.</p>
         </form>
-      </section>
-      <div><section class="platform-panel"><div class="platform-panel-head"><h4>Prévia do público</h4></div><div id="platformCampaignPreview" class="platform-campaign-preview"></div><p class="meta" style="padding:0 18px 18px">Somente pessoas com aceite para cada canal entram na contagem. Cada campanha por e-mail aceita até 100 destinatários nesta versão. O WhatsApp pelo aplicativo não é disparado pelo painel.</p></section>
+      </section></div>
+      <div><section class="platform-panel"><div class="platform-panel-head"><h4>Prévia do público</h4></div><div id="platformCampaignPreview" class="platform-campaign-preview"></div><p class="meta" style="padding:0 18px 18px">Somente pessoas aptas para cada canal entram na contagem. Cada campanha aceita até 100 destinatários nesta versão. O WhatsApp é enviado pela Gupshup com um modelo aprovado.</p></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Como ficará o e-mail</h4></div><div id="platformCampaignMessagePreview" class="platform-message-preview"></div></section>
-      <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>WhatsApp Business · envio manual</h4></div><p class="meta" style="padding:0 18px">Abra cada conversa com o texto pronto e confirme o envio no aplicativo. Somente contatos habilitados aparecem aqui. Para enviar com capa e botões aprovados, use a seção de envio automático pela Gupshup abaixo.</p><div id="platformCampaignWhatsAppList" class="platform-campaign-list"></div></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Histórico de envio</h4></div><p id="platformCampaignDeliverySummary" class="meta" style="padding:0 18px 18px">Abra uma campanha para ver o histórico.</p></section>
       <section class="platform-panel" style="margin-top:16px"><div class="platform-panel-head"><h4>Campanhas</h4></div><div id="platformCampaignList" class="platform-campaign-list"></div></section></div>
     </div>`;
@@ -265,11 +202,9 @@
     document.head.appendChild(css);
     document.getElementById('platformCampaignForm').onsubmit = async event => { event.preventDefault(); await saveDraft(); };
     document.getElementById('platformCampaignNew').onclick = newDraft;
-    document.getElementById('platformCampaignForm').addEventListener('input', () => { previewedFingerprint = null; clearWhatsAppList(); renderMessagePreview(); });
+    document.getElementById('platformCampaignForm').addEventListener('input', () => { previewedFingerprint = null; renderMessagePreview(); });
     document.getElementById('platformCampaignPreviewButton').onclick = requestPreview;
     document.getElementById('platformCampaignSendEmail').onclick = sendEmail;
-    document.getElementById('platformCampaignCopyWhatsApp').onclick = copyWhatsApp;
-    document.getElementById('platformCampaignListWhatsApp').onclick = listWhatsAppRecipients;
     showPreview(null);
     renderMessagePreview();
   }
