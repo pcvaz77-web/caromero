@@ -133,3 +133,11 @@
 @media(max-width:1050px){.platform-user-contacts-layout{grid-template-columns:1fr}}
 @media(max-width:560px){#platformCampaignRoot .platform-campaign-channel-options{grid-template-columns:1fr}#platformCampaignRoot .platform-campaign-editor>.platform-panel-head{align-items:flex-start;flex-direction:column}#platformCampaignRoot .platform-campaign-form{padding:15px}#platformCampaignRoot .platform-campaign-content{padding:13px}}
 @media(max-width:560px){#platformUserContactsRoot .platform-contact-hero{align-items:flex-start;flex-direction:column}#platformUserContactsRoot .platform-contact-school-copy small{display:none}#platformUserContactsRoot .platform-contact-school-count{font-size:10px}}
+#platformUserContactsRoot .platform-welcome-control{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:16px 18px;border:1px solid #cbdaf1;border-radius:15px;background:linear-gradient(135deg,#fff,#edf5ff);box-shadow:0 7px 20px #15386918}
+#platformUserContactsRoot .platform-welcome-control strong{display:block;color:#18365e;font-size:15px}
+#platformUserContactsRoot .platform-welcome-control p{margin:5px 0 8px;color:#526781;font-size:12px;line-height:1.4}
+#platformUserContactsRoot .platform-welcome-state{display:inline-block;padding:4px 9px;border-radius:999px;background:#eef1f5;color:#536071;font-size:11px;font-weight:750}
+#platformUserContactsRoot .platform-welcome-state.active{background:#dcf6e8;color:#11754a}
+#platformUserContactsRoot .platform-welcome-state.paused{background:#fff0dd;color:#9c5714}
+#platformUserContactsRoot .platform-welcome-control button{flex:none}
+@media(max-width:560px){#platformUserContactsRoot .platform-welcome-control{align-items:stretch;flex-direction:column}}

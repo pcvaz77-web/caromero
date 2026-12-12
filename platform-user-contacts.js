@@ -2,7 +2,7 @@
   const esc = value => { const node=document.createElement('span'); node.textContent=String(value??''); return node.innerHTML; };
   const roleName={school_admin:'Administrador(a)',coordinator:'Coordenador(a)',teacher:'Professor(a)',secretary:'Secretário(a)'};
   const gmail='https://mail.google.com/mail/?authuser=passosdigital77@gmail.com&view=cm&fs=1&to=';
-  let members=[],phones=new Map(),knownIds=new Set(),displayedCustomers=[],loading=null;
+  let members=[],phones=new Map(),knownIds=new Set(),displayedCustomers=[],loading=null,welcomeEnabled=null;
   const openSchools=new Set();
   let selectedSchoolId='';
   const normalize=value=>{
@@ -37,6 +37,10 @@
       }
       phones=new Map(rows.map(item=>[item.user_id,item]));
       knownIds=new Set(ids);
+      if(force||welcomeEnabled===null){
+        const settings=await db.from('platform_whatsapp_bot_settings').select('welcome_enabled').eq('id',true).single();
+        welcomeEnabled=settings.error?null:settings.data.welcome_enabled;
+      }
     })();
     try { await loading; } finally { loading=null; }
   }
@@ -50,6 +54,7 @@
     });
     const sorted=[...groups.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,'pt-BR'));
     root.innerHTML=`<div class="platform-contact-hero"><div><small>CONTATOS DA PLATAFORMA</small><h3>Escolas e usuários</h3><p>Abra uma escola para ver os contatos. Ao selecioná-la, o envio à direita acompanha sua escolha.</p></div><span class="platform-contact-school-total">${sorted.length} escola(s)</span></div>
+      <section class="platform-welcome-control" aria-label="Boas-vindas automáticas por WhatsApp"><div><strong>Boas-vindas automáticas</strong><p>Mensagem enviada pelo WhatsApp após a criação da conta, quando o modelo estiver aprovado.</p><span class="platform-welcome-state ${welcomeEnabled===true?'active':welcomeEnabled===false?'paused':''}">${welcomeEnabled===true?'Ativadas':welcomeEnabled===false?'Pausadas':'Status indisponível'}</span></div><button type="button" class="btn ${welcomeEnabled===true?'secondary':'primary'}" data-welcome-toggle aria-pressed="${welcomeEnabled===true}" ${welcomeEnabled===null?'disabled':''}>${welcomeEnabled===true?'Pausar boas-vindas':'Ativar boas-vindas'}</button></section>
       <div class="platform-user-contact-schools">${sorted.map(([schoolId,school])=>`<details data-contact-school="${esc(schoolId)}" data-selected="${schoolId===selectedSchoolId}" ${openSchools.has(schoolId)?'open':''}><summary><span class="platform-contact-school-icon" aria-hidden="true">⌂</span><span class="platform-contact-school-copy"><strong>${esc(school.name||'Escola sem nome')}</strong><small>Toque para ver os contatos</small></span><span class="platform-contact-school-count">${school.people.length} usuário(s)</span><span class="platform-contact-school-chevron" aria-hidden="true">⌄</span></summary>
       <div class="platform-user-contact-list">${school.people.sort((a,b)=>String(a.full_name||a.email||'').localeCompare(String(b.full_name||b.email||''),'pt-BR')).map(item=>`<article><div><strong>${esc(item.full_name||'Nome não informado')}</strong><span>${esc(roleName[item.member_role]||item.member_role||'Usuário')}${item.member_status!=='active'?' · Vínculo suspenso':''}</span><a href="${gmail}${encodeURIComponent(item.email||'')}" target="_blank" rel="noopener noreferrer" title="Escrever pelo Gmail">✉ ${esc(item.email||'E-mail não informado')}</a></div>${phoneMarkup(item.user_id)}</article>`).join('')}</div></details>`).join('')}</div>`;
     root.querySelectorAll('[data-contact-school]').forEach(details=>details.ontoggle=()=>{
@@ -112,6 +117,17 @@
     } catch { /* A lista comercial continua utilizável se os contatos falharem. */ }
   }
   document.addEventListener('click',async event=>{
+    const toggle=event.target.closest('#platformUserContactsRoot [data-welcome-toggle]');
+    if(toggle){
+      if(welcomeEnabled===null)return;
+      toggle.disabled=true;
+      const next=!welcomeEnabled;
+      const {data,error}=await db.from('platform_whatsapp_bot_settings').update({welcome_enabled:next,updated_at:new Date().toISOString()}).eq('id',true).select('welcome_enabled').single();
+      if(error){toggle.disabled=false;alert('Não foi possível alterar as boas-vindas agora.');return;}
+      welcomeEnabled=data.welcome_enabled;
+      render();
+      return;
+    }
     const button=event.target.closest('[data-contact-save]');if(!button)return;
     const box=button.closest('[data-contact-user]'),phone=normalize(box?.querySelector('[data-contact-phone]')?.value);
     if(phone===null){alert('Informe um WhatsApp válido com DDD.');return;}

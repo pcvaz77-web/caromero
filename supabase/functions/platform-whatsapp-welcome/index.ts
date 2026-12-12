@@ -21,11 +21,14 @@ Deno.serve(async request=>{
   // Um vínculo escolar ativo e uma conta recém-criada são exigidos no servidor.
   if (Date.now()-Date.parse(user.created_at)>24*60*60*1000) return respond(request,{ok:true,code:'not_new_account'})
   const admin=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}})
-  const [member,access,pref]=await Promise.all([
+  const [settings,member,access,pref]=await Promise.all([
+    admin.from('platform_whatsapp_bot_settings').select('welcome_enabled').eq('id',true).single(),
     admin.from('school_members').select('user_id').eq('user_id',user.id).eq('status','active').limit(1).maybeSingle(),
     admin.from('platform_account_access').select('status').eq('user_id',user.id).maybeSingle(),
     admin.from('platform_communication_preferences').select('whatsapp_e164,whatsapp_updates').eq('user_id',user.id).maybeSingle()
   ])
+  if (settings.error) return respond(request,{ok:false,code:'welcome_settings_unavailable'},503)
+  if (!settings.data.welcome_enabled) return respond(request,{ok:true,code:'disabled_by_owner'})
   if (member.error||access.error||pref.error) return respond(request,{ok:false,code:'eligibility_unavailable'},503)
   const phone=pref.data?.whatsapp_e164
   if (!member.data||access.data?.status!=='active'||!pref.data?.whatsapp_updates||
