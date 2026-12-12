@@ -871,6 +871,12 @@ document.addEventListener('DOMContentLoaded', () => {
     .profile-user-mark img{width:100%;height:100%;border-radius:50%;object-fit:cover}
     .profile-photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
     .profile-photo-actions .btn{min-height:36px;padding:6px 11px;font-size:12px}
+    .profile-photo-actions #profileChoosePhoto,.profile-photo-actions #profileOpenCamera{position:relative;isolation:isolate;overflow:hidden;border:1px solid #1853b7;background:linear-gradient(135deg,#388af9 0%,#2266df 52%,#1747ad 100%);color:#fff;box-shadow:0 6px 12px #0008,inset 0 1px 0 #ffffff70;font-weight:700;transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+    .profile-photo-actions #profileChoosePhoto::after,.profile-photo-actions #profileOpenCamera::after{content:"";position:absolute;inset:-55% auto -55% -45%;width:35%;transform:rotate(20deg);background:linear-gradient(90deg,transparent,#fff9,transparent);pointer-events:none;animation:profile-photo-shine 3.6s ease-in-out infinite}
+    .profile-photo-actions #profileChoosePhoto:hover,.profile-photo-actions #profileOpenCamera:hover{transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 9px 16px #0009,inset 0 1px 0 #ffffff70}
+    .profile-photo-actions #profileChoosePhoto:focus-visible,.profile-photo-actions #profileOpenCamera:focus-visible{outline:3px solid #9ec6ff;outline-offset:2px}
+    @keyframes profile-photo-shine{0%,55%{left:-45%}80%,100%{left:120%}}
+    @media(prefers-reduced-motion:reduce){.profile-photo-actions #profileChoosePhoto::after,.profile-photo-actions #profileOpenCamera::after{animation:none}.profile-photo-actions #profileChoosePhoto,.profile-photo-actions #profileOpenCamera{transition:none}}
     .profile-camera-panel{margin:8px 0}.profile-camera-panel video{display:block;width:100%;max-height:240px;border-radius:10px;background:#101828;object-fit:cover;margin-bottom:8px}
     #profilePhotoStatus{min-height:18px;margin:0 0 8px}
     .profile-form .field { margin-bottom:10px; }
