@@ -21,8 +21,10 @@ function normalizeWhatsApp(value) {
   const raw = String(value || '').trim();
   if (!raw) return null;
   const digits = raw.replace(/\D/g, '');
-  const full = (digits.length === 10 || digits.length === 11) ? '55' + digits : digits;
-  return /^\+?[1-9][0-9]{7,14}$/.test('+' + full) ? '+' + full : null;
+  const national = digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+    ? digits.slice(2) : digits;
+  return /^[1-9]\d{1}[2-9]\d{7,8}$/.test(national) && [10, 11].includes(national.length)
+    ? '+55' + national : null;
 }
 
 function showError(id, message) {
@@ -37,9 +39,16 @@ function clearErrors() {
   });
 }
 
+let onboardingBusy = false;
+function syncOnboardingSubmit() {
+  $('onboardingSubmit').disabled = onboardingBusy ||
+    !normalizeWhatsApp($('onboardingWhatsApp').value) || !$('onboardingUpdates').checked;
+}
 function busy(value) {
+  onboardingBusy = value;
   ['emailContinueBtn', 'loginSubmit', 'continueBtn', 'switchBtn', 'forgotBtn', 'onboardingSubmit', 'retryStatusBtn']
     .forEach(id => { $(id).disabled = value; });
+  syncOnboardingSubmit();
 }
 
 function roleLabel(role) {
@@ -76,6 +85,7 @@ function renderOnboarding(state) {
   if (state === 'needs_both') $('onboardingNote').textContent = 'Complete seu cadastro abaixo: informe seu nome e defina sua senha.';
   else if (state === 'needs_password') $('onboardingNote').textContent = 'Antes de continuar, defina a senha desta conta.';
   else if (state === 'needs_name') $('onboardingNote').textContent = 'Antes de continuar, confirme seu nome completo.';
+  syncOnboardingSubmit();
 }
 
 async function refreshOnboarding() {
@@ -301,6 +311,10 @@ $('retryStatusBtn').onclick = async () => {
   finally { busy(false); }
 };
 
+$('onboardingWhatsApp').addEventListener('input', syncOnboardingSubmit);
+$('onboardingUpdates').addEventListener('change', syncOnboardingSubmit);
+syncOnboardingSubmit();
+
 $('onboardingForm').onsubmit = async event => {
   event.preventDefault(); clearErrors(); busy(true);
   try {
@@ -320,15 +334,20 @@ $('onboardingForm').onsubmit = async event => {
     }
     const phoneInput = $('onboardingWhatsApp').value.trim();
     const phone = normalizeWhatsApp(phoneInput);
-    const emailUpdates = $('onboardingEmailUpdates').checked;
-    const whatsappUpdates = $('onboardingWhatsAppUpdates').checked;
-    if (phoneInput && !phone) { showError('sessionError', 'Informe um WhatsApp válido com DDD.'); return; }
-    if (whatsappUpdates && !phone) { showError('sessionError', 'Informe seu WhatsApp para receber novidades por esse canal.'); return; }
+    if (!phone) { showError('sessionError', 'Informe um WhatsApp válido com DDD.'); return; }
+    if (!$('onboardingUpdates').checked) { showError('sessionError', 'Autorize o recebimento de novidades para concluir o cadastro.'); return; }
     const { data: authData, error: sessionError } = await db.auth.getUser();
     const user = authData?.user;
     if (sessionError || !user) { showError('sessionError', 'Sua sessão expirou. Abra novamente o link mais recente do convite.'); return; }
     if (!user.email_confirmed_at) { showError('sessionError', 'Confirme seu e-mail pelo link mais recente antes de concluir o cadastro.'); return; }
     if (!await emailMatchesInvitation(user.email)) { showError('sessionError', 'Esta conta não corresponde ao e-mail convidado.'); return; }
+    const { error: preferencesError } = await db.from('platform_communication_preferences').upsert({
+      user_id: user.id,
+      whatsapp_e164: phone,
+      email_updates: true,
+      whatsapp_updates: true
+    }, { onConflict: 'user_id' });
+    if (preferencesError) { showError('sessionError', 'Não foi possível salvar o WhatsApp e a autorização. Tente novamente.'); return; }
     const update = {};
     if (needsPassword) update.password = $('onboardingPassword').value;
     if (needsName) update.data = { full_name: name };
@@ -343,22 +362,7 @@ $('onboardingForm').onsubmit = async event => {
         .upsert({ id: user.id, full_name: name, email: user.email }, { onConflict: 'id' });
       if (profileError) { showError('sessionError', 'Não foi possível salvar seu nome. Tente novamente.'); await refreshOnboarding(); return; }
     }
-    let preferencesFailed = false;
-    if (phone || emailUpdates || whatsappUpdates) {
-      try {
-        const { error: preferencesError } = await db.from('platform_communication_preferences').upsert({
-          user_id: user.id,
-          whatsapp_e164: phone,
-          email_updates: emailUpdates,
-          whatsapp_updates: whatsappUpdates
-        }, { onConflict: 'user_id' });
-        preferencesFailed = Boolean(preferencesError);
-      } catch { preferencesFailed = true; }
-    }
     await acceptInvitationIfReady();
-    if (preferencesFailed && !$('success').classList.contains('hidden')) {
-      $('success').textContent = 'Convite aceito! Suas preferências de comunicação não foram salvas; você pode ajustá-las depois de entrar. Redirecionando…';
-    }
   } catch {
     showError('sessionError', 'Não foi possível concluir o cadastro agora. Confira sua conexão e tente novamente. Os dados que já tiverem sido salvos serão preservados.');
   } finally { busy(false); }
