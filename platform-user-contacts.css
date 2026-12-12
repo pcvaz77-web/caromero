@@ -1,0 +1,19 @@
+.platform-user-contact-schools{display:grid;gap:12px}
+.platform-user-contact-schools>details{border:1px solid #d8e2f2;border-radius:14px;background:#fff;box-shadow:0 4px 14px #182c4912;overflow:hidden}
+.platform-user-contact-schools>details>summary{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:17px 20px;cursor:pointer;color:#19345e}
+.platform-user-contact-schools>details>summary span{color:#667085;font-size:13px}
+.platform-user-contact-list{display:grid;gap:10px;padding:0 16px 16px}
+.platform-user-contact-list>article{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,1fr);gap:16px;align-items:center;padding:14px;border:1px solid #e0e7f2;border-radius:11px;background:#f8faff}
+.platform-user-contact-list>article>div:first-child{display:grid;gap:5px;min-width:0}
+.platform-user-contact-list>article strong{color:#19345e}
+.platform-user-contact-list>article span,.platform-user-phone small{color:#667085;font-size:12px}
+.platform-user-contact-list a,.platform-siap-user-email{color:#2455af;overflow-wrap:anywhere}
+.platform-user-phone{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
+.platform-user-phone label{display:grid;gap:5px;min-width:155px;flex:1;color:#344563;font-size:12px;font-weight:700}
+.platform-user-phone input{width:100%;min-height:38px;padding:7px 10px;border:1px solid #cbd7e9;border-radius:8px;background:#fff;font:inherit}
+.platform-user-phone .btn{min-height:38px;padding:7px 10px;white-space:nowrap}
+.platform-user-whatsapp{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 11px;border-radius:8px;background:#168b55;color:#fff!important;font-weight:700;text-decoration:none;white-space:nowrap}
+.platform-user-whatsapp:hover{background:#0d7042}
+.platform-user-phone small{flex-basis:100%;line-height:1.4}
+.platform-siap-user-contact{margin-top:10px}.platform-user-phone.compact{align-items:end}.platform-user-phone.compact label{min-width:130px}
+@media(max-width:700px){.platform-user-contact-list>article{grid-template-columns:1fr}.platform-user-contact-schools>details>summary{padding:14px}.platform-user-contact-list{padding:0 10px 10px}}
