@@ -29,8 +29,12 @@ Deno.serve(async request => {
       typeof body.phone!=='string'||(body.phone!==''&&!/^\+[1-9]\d{7,14}$/.test(body.phone)))
     return reply(request,{ok:false,code:'invalid_request'},400)
   const admin=createClient(url,service,{auth:{autoRefreshToken:false,persistSession:false}})
-  const {data:member,error:memberError}=await admin.from('school_members').select('user_id').eq('user_id',body.userId).limit(1).maybeSingle()
-  if (memberError||!member) return reply(request,{ok:false,code:'user_not_found'},404)
+  const sources=['school_members','siap_assistant_access_grants','siap_assistant_licenses',
+    'siap_assistant_manual_trials','siap_assistant_payment_subscriptions']
+  const matches=await Promise.all(sources.map(source=>admin.from(source).select('user_id')
+    .eq('user_id',body.userId).limit(1).maybeSingle()))
+  if (matches.some(result=>result.error)) return reply(request,{ok:false,code:'user_lookup_failed'},500)
+  if (!matches.some(result=>result.data)) return reply(request,{ok:false,code:'user_not_found'},404)
   const {data:current,error:readError}=await admin.from('platform_communication_preferences')
     .select('whatsapp_e164,whatsapp_updates').eq('user_id',body.userId).maybeSingle()
   if (readError) return reply(request,{ok:false,code:'contact_read_failed'},500)

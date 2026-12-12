@@ -16,4 +16,8 @@
 .platform-user-whatsapp:hover{background:#0d7042}
 .platform-user-phone small{flex-basis:100%;line-height:1.4}
 .platform-siap-user-contact{margin-top:10px}.platform-user-phone.compact{align-items:end}.platform-user-phone.compact label{min-width:130px}
+.platform-siap-customer-contact{display:grid;gap:7px;margin-top:8px;min-width:245px}
+.platform-siap-customer-contact>a{color:#2455af;overflow-wrap:anywhere}
+.platform-siap-customer-contact .platform-user-phone{gap:6px}
+.platform-siap-customer-contact .platform-user-phone label{min-width:130px}
 @media(max-width:700px){.platform-user-contact-list>article{grid-template-columns:1fr}.platform-user-contact-schools>details>summary{padding:14px}.platform-user-contact-list{padding:0 10px 10px}}

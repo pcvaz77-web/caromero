@@ -2,7 +2,7 @@
   const esc = value => { const node=document.createElement('span'); node.textContent=String(value??''); return node.innerHTML; };
   const roleName={school_admin:'Administrador(a)',coordinator:'Coordenador(a)',teacher:'Professor(a)',secretary:'Secretário(a)'};
   const gmail='https://mail.google.com/mail/?authuser=passosdigital77@gmail.com&view=cm&fs=1&to=';
-  let members=[],phones=new Map(),loading=null;
+  let members=[],phones=new Map(),knownIds=new Set(),displayedCustomers=[],loading=null;
   const openSchools=new Set();
   const normalize=value=>{
     const digits=String(value||'').replace(/\D/g,'');
@@ -35,6 +35,7 @@
         rows.push(...(response.data||[]));
       }
       phones=new Map(rows.map(item=>[item.user_id,item]));
+      knownIds=new Set(ids);
     })();
     try { await loading; } finally { loading=null; }
   }
@@ -73,6 +74,31 @@
       identity.insertAdjacentHTML('beforeend',`<div class="platform-siap-user-contact">${phoneMarkup(userId,true)}</div>`);
     });
   }
+  async function mountCustomers(target,customers){
+    if(!target||!customers?.length)return;
+    displayedCustomers=customers;
+    try {
+      await load();
+      const missing=[...new Set(customers.map(item=>item.user_id).filter(id=>id&&!knownIds.has(id)))];
+      for(let start=0;start<missing.length;start+=200){
+        const batch=missing.slice(start,start+200);
+        const {data,error}=await db.from('platform_communication_preferences')
+          .select('user_id,whatsapp_e164,whatsapp_updates').in('user_id',batch);
+        if(error)throw error;
+        (data||[]).forEach(item=>phones.set(item.user_id,item));
+        batch.forEach(id=>knownIds.add(id));
+      }
+      customers.forEach(item=>{
+        const button=[...target.querySelectorAll('[data-siap-customer-id]')]
+          .find(node=>node.dataset.siapCustomerId===item.user_id);
+        const cell=button?.closest('td');if(!cell)return;
+        cell.querySelector('.platform-siap-customer-contact')?.remove();
+        cell.insertAdjacentHTML('beforeend',`<div class="platform-siap-customer-contact">
+          <a href="${gmail}${encodeURIComponent(item.email||'')}" target="_blank" rel="noopener noreferrer">✉ ${esc(item.email||'E-mail não informado')}</a>
+          ${phoneMarkup(item.user_id,true)}</div>`);
+      });
+    } catch { /* A lista comercial continua utilizável se os contatos falharem. */ }
+  }
   document.addEventListener('click',async event=>{
     const button=event.target.closest('[data-contact-save]');if(!button)return;
     const box=button.closest('[data-contact-user]'),phone=normalize(box?.querySelector('[data-contact-phone]')?.value);
@@ -82,9 +108,12 @@
     button.disabled=false;
     if(error||!data?.ok){alert('Não foi possível salvar o WhatsApp agora.');return;}
     phones.set(box.dataset.contactUser,{user_id:box.dataset.contactUser,whatsapp_e164:data.phone,whatsapp_updates:data.whatsappUpdates});
+    knownIds.add(box.dataset.contactUser);
     render();
     await mountSiap(document.getElementById('platformSiapSchoolAccess'));
+    await mountCustomers(document.getElementById('platformSiapCustomersBody'),displayedCustomers);
   });
   window.openPlatformUserContacts=open;
   window.platformUserContactsMountSiap=mountSiap;
+  window.platformUserContactsMountCustomers=mountCustomers;
 })();

@@ -477,7 +477,7 @@
     };
     const planLabel = item => item.plan_name || (item.owner_granted ? 'Concessão do proprietário' : (item.entitlement_type === 'trial' ? 'Teste gratuito' : 'Sem plano'));
     body.innerHTML = visibleRows.map(item => `<tr>
-      <td data-label="Cliente"><button type="button" class="platform-siap-customer-profile" data-siap-customer-id="${esc(item.user_id)}"><strong>${esc(item.full_name || 'Nome não informado')}</strong><span>${esc(item.email || '')}</span><small>Ver perfil e uso de IA</small></button>${item.is_new_customer ? '<b class="platform-badge active">Novo</b>' : ''}</td>
+      <td data-label="Cliente"><button type="button" class="platform-siap-customer-profile" data-siap-customer-id="${esc(item.user_id)}"><strong>${esc(item.full_name || 'Nome não informado')}</strong><small>Ver perfil e uso de IA</small></button>${item.is_new_customer ? '<b class="platform-badge active">Novo</b>' : ''}</td>
       <td data-label="Acesso">${item.owner_granted ? 'Autorização manual' : (item.entitlement_type === 'subscription' ? 'Assinatura' : 'Teste')}</td>
       <td data-label="Plano">${esc(planLabel(item))}</td>
       <td data-label="Início">${item.customer_since ? esc(shortDate(item.customer_since)) : '—'}</td>
@@ -488,6 +488,7 @@
     body.querySelectorAll('[data-siap-customer-id]').forEach(button => {
       button.onclick = () => openSiapCustomerProfile(button.dataset.siapCustomerId);
     });
+    window.platformUserContactsMountCustomers?.(body, visibleRows);
   }
 
   async function openSiapCustomerProfile(userId) {
