@@ -7,10 +7,24 @@ const stateLogo = 'data:image/jpeg;base64,BBBB';
 
 test('usa logos do Meu CEPI ou das provas da escola regular', async () => {
   const db = rows => ({from:table => ({select:() => ({eq:() => ({maybeSingle:async() => ({data:rows[table] || null,error:null})})})})});
-  assert.deepEqual(await branding.load(db({cepi_exam_headers:{school_logo_data:schoolLogo,state_logo_data:stateLogo}}),'school-1'),
-    {school_logo_data:schoolLogo,state_logo_data:stateLogo});
-  assert.deepEqual(await branding.load(db({class_exam_headers:{school_logo_data:schoolLogo,state_logo_data:stateLogo}}),'school-2'),
-    {school_logo_data:schoolLogo,state_logo_data:stateLogo});
+  assert.deepEqual(await branding.load(db({cepi_exam_headers:{school_logo_data:schoolLogo,state_logo_data:stateLogo,state_name:'Goiás',department_name:'SEDUC',school_name:'Escola A'}}),'school-1'),
+    {school_logo_data:schoolLogo,state_logo_data:stateLogo,state_name:'Goiás',department_name:'SEDUC',school_name:'Escola A'});
+  assert.deepEqual(await branding.load(db({class_exam_headers:{school_logo_data:schoolLogo,state_logo_data:stateLogo,state_name:'Goiás',department_name:'SEDUC',school_name:'Escola B'}}),'school-2'),
+    {school_logo_data:schoolLogo,state_logo_data:stateLogo,state_name:'Goiás',department_name:'SEDUC',school_name:'Escola B'});
+});
+
+test('desenha cabeçalho completo com nome configurado e título da ficha', () => {
+  const calls = [];
+  const doc = {
+    getImageProperties:() => ({width:100,height:50,fileType:'PNG'}), addImage:() => {},
+    setTextColor(){},setFont(){},setFontSize(){},setDrawColor(){},
+    splitTextToSize:value => [value],
+    text:(value,_x,y) => calls.push({value,y}),
+    line:(_x,y) => calls.push({line:y})
+  };
+  const bodyTop = branding.drawPdfHeader(doc,{school_logo_data:schoolLogo,state_logo_data:stateLogo,state_name:'Estado de Goiás',department_name:'SEDUC',school_name:'Escola Configurada'},{pageWidth:210,title:'Ficha individual de atendimento de tutoria',fallbackSchoolName:'Escola Antiga'});
+  assert.deepEqual(calls.filter(call => call.value).map(call => call.value[0]),['Estado de Goiás','SEDUC','Escola Configurada','Ficha individual de atendimento de tutoria']);
+  assert.ok(bodyTop > calls.find(call => call.line).line);
 });
 
 test('posiciona escola à esquerda e estado à direita no PDF', () => {

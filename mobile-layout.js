@@ -423,6 +423,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       .main { margin:0 !important; padding:22px 14px 30px !important; background:#fff !important; }
     }
+    @media (max-width:800px) {
+      body #app .class-sidebar { z-index:221 !important; }
+    }
   `;
   document.head.appendChild(drawerStyle);
 

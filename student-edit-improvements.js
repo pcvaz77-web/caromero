@@ -50,19 +50,131 @@ document.addEventListener('DOMContentLoaded', () => {
   profileDrawer.id = 'profileDrawer';
   profileDrawer.className = 'profile-drawer';
   profileDrawer.innerHTML = `<div class="profile-drawer-head"><div><p class="eyebrow">Minha conta</p><h2>Meu Perfil</h2></div><button type="button" class="close" id="closeProfileDrawer" aria-label="Fechar">×</button></div><form id="profileForm" class="profile-form"><h3 class="profile-section-title">Dados do perfil</h3><p class="profile-section-description">Atualize seu nome, e-mail ou senha.</p><div class="profile-user"><div class="profile-user-mark" id="profileInitial">U</div><div><b id="profileCurrentName">Usuário</b><div class="meta" id="profileCurrentEmail"></div></div></div><div class="field"><label for="profileName">Nome</label><input id="profileName" autocomplete="name" required maxlength="100"></div><div class="field"><label for="profileEmail">E-mail</label><input id="profileEmail" type="email" autocomplete="email" required></div><div class="field"><label for="profilePassword">Nova senha</label><input id="profilePassword" type="password" autocomplete="new-password" minlength="8" placeholder="Deixe em branco para manter a atual"><div class="meta">Mínimo de 8 caracteres.</div></div><button class="btn primary full profile-save" type="submit">Salvar dados do perfil</button></form><div class="profile-drawer-footer"><span class="profile-footer-label">Sessão</span><button type="button" class="btn danger-outline full" id="profileSignOut">Sair da conta</button></div>`;
+  profileButton.addEventListener('click', () => {
+    document.getElementById('profileBackdrop')?.classList.remove('hidden');
+    profileDrawer.classList.add('open');
+  });
   profileDrawer.querySelector('#profilePassword').closest('.field').insertAdjacentHTML('beforebegin', '<div class="field"><label for="profileCurrentPassword">Senha atual</label><input id="profileCurrentPassword" type="password" autocomplete="current-password" placeholder="Informe para trocar a senha"></div>');
+  profileDrawer.querySelector('.profile-user').insertAdjacentHTML('afterend', `<div class="profile-photo-actions"><input id="profilePhotoFile" type="file" accept="image/*" hidden><button id="profileChoosePhoto" class="btn secondary" type="button">Escolher foto</button><button id="profileOpenCamera" class="btn secondary" type="button">Usar câmera</button></div><div id="profileCameraPanel" class="profile-camera-panel hidden"><video id="profileCameraVideo" autoplay muted playsinline></video><div class="profile-photo-actions"><button id="profileCapturePhoto" class="btn primary" type="button">Tirar foto</button><button id="profileCancelCamera" class="btn secondary" type="button">Cancelar</button></div></div><p id="profilePhotoStatus" class="meta" role="status"></p>`);
   const profileBackdrop = document.createElement('div');
   profileBackdrop.id = 'profileBackdrop';
   profileBackdrop.className = 'profile-backdrop hidden';
   document.body.append(profileBackdrop, profileDrawer);
+  let currentAvatarPath = null;
+  let avatarRequest = 0;
+  let profileCameraStream = null;
+  const photoStatus = value => { document.getElementById('profilePhotoStatus').textContent = value; };
+  const stopProfileCamera = () => {
+    profileCameraStream?.getTracks().forEach(track => track.stop());
+    profileCameraStream = null;
+    document.getElementById('profileCameraVideo').srcObject = null;
+    document.getElementById('profileCameraPanel').classList.add('hidden');
+  };
+  const renderProfilePhoto = (path, name) => {
+    const mark = document.getElementById('profileInitial');
+    const navAvatar = profileButton.querySelector('.profile-nav-avatar');
+    mark.replaceChildren();
+    navAvatar?.querySelector('img')?.remove();
+    navAvatar?.classList.toggle('has-photo',!!path);
+    if (path) {
+      const url = db.storage.from('profile-photos').getPublicUrl(path).data.publicUrl;
+      const image = document.createElement('img'); image.src = url; image.alt = 'Foto do perfil';
+      mark.appendChild(image);
+      const navImage = image.cloneNode(); navImage.alt = '';
+      navAvatar?.appendChild(navImage);
+    } else mark.textContent = (name || 'U').trim().charAt(0).toUpperCase();
+  };
+  const refreshProfilePhoto = async () => {
+    const request = ++avatarRequest;
+    const {data:{user}} = await db.auth.getUser();
+    if (!user) return;
+    const {data:profile} = await db.from('profiles').select('avatar_path,full_name').eq('id',user.id).maybeSingle();
+    if (request !== avatarRequest) return;
+    currentAvatarPath = profile?.avatar_path || null;
+    renderProfilePhoto(currentAvatarPath,profile?.full_name || user.email);
+  };
+  refreshProfilePhoto();
+  const saveProfilePhoto = async blob => {
+    if (!blob || blob.size > 2097152) { photoStatus('A foto deve ter até 2 MB.'); return; }
+    const { data:{user} } = await db.auth.getUser();
+    if (!user) { photoStatus('Entre novamente na sua conta para salvar a foto.'); return; }
+    const buttons = ['profileChoosePhoto','profileOpenCamera','profileCapturePhoto'].map(id => document.getElementById(id));
+    buttons.forEach(button => { button.disabled = true; });
+    photoStatus('Salvando foto...');
+    const path = `${user.id}/${crypto.randomUUID()}.jpg`;
+    try {
+      const {error:uploadError} = await db.storage.from('profile-photos').upload(path,blob,{contentType:'image/jpeg',upsert:false});
+      if (uploadError) throw uploadError;
+      const {data, error:profileError} = await db.from('profiles').update({avatar_path:path}).eq('id',user.id).select('avatar_path').maybeSingle();
+      if (profileError || !data) {
+        await db.storage.from('profile-photos').remove([path]);
+        throw profileError || new Error('Não foi possível atualizar o perfil.');
+      }
+      const oldPath = currentAvatarPath;
+      avatarRequest++;
+      currentAvatarPath = path;
+      renderProfilePhoto(path,document.getElementById('profileCurrentName').textContent);
+      if (oldPath) db.storage.from('profile-photos').remove([oldPath]).catch(() => {});
+      photoStatus('Foto salva no seu perfil e disponível para a Tutoria.');
+      document.dispatchEvent(new CustomEvent('carometro:profile-photo-changed',{detail:{path}}));
+    } catch(error) { photoStatus(error.message || 'Não foi possível salvar a foto.'); }
+    finally { buttons.forEach(button => { button.disabled = false; }); }
+  };
+  const processProfilePhoto = file => {
+    if (!file || !file.type.startsWith('image/')) { photoStatus('Escolha uma imagem.'); return; }
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      const scale = Math.min(1,1000 / Math.max(image.naturalWidth,image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.naturalWidth * scale); canvas.height = Math.round(image.naturalHeight * scale);
+      canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
+      canvas.toBlob(saveProfilePhoto,'image/jpeg',0.84);
+    };
+    image.onerror = () => { URL.revokeObjectURL(objectUrl); photoStatus('Não foi possível abrir esta imagem.'); };
+    image.src = objectUrl;
+  };
+  document.getElementById('profileChoosePhoto').onclick = () => document.getElementById('profilePhotoFile').click();
+  document.getElementById('profilePhotoFile').onchange = event => {
+    processProfilePhoto(event.target.files?.[0]); event.target.value = '';
+  };
+  document.getElementById('profileOpenCamera').onclick = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) { photoStatus('A câmera não está disponível neste aparelho. Use “Escolher foto”.'); return; }
+    try {
+      profileCameraStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});
+      document.getElementById('profileCameraVideo').srcObject = profileCameraStream;
+      document.getElementById('profileCameraPanel').classList.remove('hidden');
+      photoStatus('Posicione o rosto e clique em “Tirar foto”.');
+    } catch { photoStatus('Não foi possível abrir a câmera. Confira a permissão do navegador.'); }
+  };
+  document.getElementById('profileCapturePhoto').onclick = () => {
+    const video = document.getElementById('profileCameraVideo');
+    if (!video.videoWidth) { photoStatus('Aguarde a câmera carregar.'); return; }
+    const scale = Math.min(1,1000 / Math.max(video.videoWidth,video.videoHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale); canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+    stopProfileCamera();
+    canvas.toBlob(saveProfilePhoto,'image/jpeg',0.84);
+  };
+  document.getElementById('profileCancelCamera').onclick = stopProfileCamera;
   const closeProfileDrawer = () => {
+    stopProfileCamera();
     profileDrawer.classList.remove('open');
     profileBackdrop.classList.add('hidden');
   };
   const openProfileDrawer = async () => {
-    const { data: { user: signedInUser } } = await db.auth.getUser();
-    if (!signedInUser) return;
-    const { data: currentProfile } = await db.from('profiles').select('full_name,email').eq('id', signedInUser.id).maybeSingle();
+    profileBackdrop.classList.remove('hidden');
+    profileDrawer.classList.add('open');
+    let signedInUser, currentProfile;
+    try {
+      ({data:{user:signedInUser}} = await db.auth.getUser());
+      if (!signedInUser) { photoStatus('Sessão encerrada. Entre novamente.'); return; }
+      const result = await db.from('profiles').select('full_name,email,avatar_path').eq('id', signedInUser.id).maybeSingle();
+      currentProfile = result.data;
+      if (result.error) photoStatus('Não foi possível carregar a foto do perfil agora.');
+    } catch { photoStatus('Não foi possível carregar os dados do perfil agora.'); return; }
     const fullName = currentProfile?.full_name?.trim() || signedInUser.user_metadata?.full_name?.trim() || signedInUser.email?.split('@')[0] || '';
     const currentEmail = signedInUser.email || currentProfile?.email || '';
     document.getElementById('profileName').value = fullName;
@@ -71,9 +183,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('profilePassword').value = '';
     document.getElementById('profileCurrentName').textContent = fullName || 'Usuário';
     document.getElementById('profileCurrentEmail').textContent = currentEmail;
-    document.getElementById('profileInitial').textContent = (fullName || currentEmail || 'U').trim().charAt(0).toUpperCase();
-    profileBackdrop.classList.remove('hidden');
-    profileDrawer.classList.add('open');
+    currentAvatarPath = currentProfile?.avatar_path || null;
+    renderProfilePhoto(currentAvatarPath,fullName || currentEmail);
+    if (currentProfile) photoStatus('');
   };
   profileButton.onclick = openProfileDrawer;
   document.getElementById('closeProfileDrawer').onclick = closeProfileDrawer;
@@ -107,6 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const { error: profileError } = await db.from('profiles').upsert({ id: signedInUser.id, full_name: name, email: signedInUser.email }, { onConflict: 'id' });
     if (profileError) { toast(profileError.message); return; }
     welcome.textContent = formatGreeting(name);
+    renderProfilePhoto(currentAvatarPath,name);
     closeProfileDrawer();
     toast(email !== signedInUser.email ? 'Alterações salvas. Confirme o novo e-mail pela mensagem recebida.' : 'Alterações salvas.');
   };
@@ -130,6 +243,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!['SIGNED_IN', 'USER_UPDATED'].includes(event)) return;
     const signedInUser = session?.user;
     if (!signedInUser?.email) return;
+    setTimeout(refreshProfilePhoto,0);
     setTimeout(() => {
       db.from('profiles').update({ email: signedInUser.email }).eq('id', signedInUser.id)
         .then(({ error }) => { if (error) console.error('Não foi possível sincronizar profiles.email:', error.message); });
@@ -754,6 +868,17 @@ document.addEventListener('DOMContentLoaded', () => {
     .profile-section-description { margin:2px 0 10px; color:var(--muted); font-size:12px; }
     .profile-user { display:flex; align-items:center; gap:10px; padding:8px 10px; margin-bottom:10px; border-radius:10px; background:#f4f7ff; }
     .profile-user-mark { width:34px; height:34px; display:grid; place-items:center; flex:none; border-radius:50%; background:#dce6ff; color:#315dbb; font-weight:850; }
+    .profile-user-mark img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+    .profile-photo-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+    .profile-photo-actions .btn{min-height:36px;padding:6px 11px;font-size:12px}
+    .profile-photo-actions #profileChoosePhoto,.profile-photo-actions #profileOpenCamera{position:relative;isolation:isolate;overflow:hidden;border:1px solid #1853b7;background:linear-gradient(135deg,#388af9 0%,#2266df 52%,#1747ad 100%);color:#fff;box-shadow:0 6px 12px #0008,inset 0 1px 0 #ffffff70;font-weight:700;transition:transform .2s ease,box-shadow .2s ease,filter .2s ease}
+    .profile-photo-actions #profileChoosePhoto::after,.profile-photo-actions #profileOpenCamera::after{content:"";position:absolute;inset:-55% auto -55% -45%;width:35%;transform:rotate(20deg);background:linear-gradient(90deg,transparent,#fff9,transparent);pointer-events:none;animation:profile-photo-shine 3.6s ease-in-out infinite}
+    .profile-photo-actions #profileChoosePhoto:hover,.profile-photo-actions #profileOpenCamera:hover{transform:translateY(-2px);filter:brightness(1.07);box-shadow:0 9px 16px #0009,inset 0 1px 0 #ffffff70}
+    .profile-photo-actions #profileChoosePhoto:focus-visible,.profile-photo-actions #profileOpenCamera:focus-visible{outline:3px solid #9ec6ff;outline-offset:2px}
+    @keyframes profile-photo-shine{0%,55%{left:-45%}80%,100%{left:120%}}
+    @media(prefers-reduced-motion:reduce){.profile-photo-actions #profileChoosePhoto::after,.profile-photo-actions #profileOpenCamera::after{animation:none}.profile-photo-actions #profileChoosePhoto,.profile-photo-actions #profileOpenCamera{transition:none}}
+    .profile-camera-panel{margin:8px 0}.profile-camera-panel video{display:block;width:100%;max-height:240px;border-radius:10px;background:#101828;object-fit:cover;margin-bottom:8px}
+    #profilePhotoStatus{min-height:18px;margin:0 0 8px}
     .profile-form .field { margin-bottom:10px; }
     .profile-form .field label { margin-bottom:4px; font-size:13px; }
     .profile-form input { min-height:39px; padding:8px 11px; }
@@ -771,6 +896,7 @@ document.addEventListener('DOMContentLoaded', () => {
       #profileNav .profile-nav-desktop { display:none; }
       #profileNav .profile-nav-mobile { display:flex; flex-direction:column; align-items:center; gap:3px; font-size:10px; line-height:1; font-weight:750; white-space:nowrap; }
       .profile-nav-avatar { width:29px; height:29px; position:relative; display:block; overflow:hidden; border-radius:50%; background:linear-gradient(145deg,#4ecdf1,#2f6fd7); }
+      .profile-nav-avatar img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0;z-index:1}
       .profile-nav-avatar::before { content:''; position:absolute; top:5px; left:10px; width:9px; height:9px; border-radius:50%; background:#f6f8fc; }
       .profile-nav-avatar span { position:absolute; bottom:-5px; left:5px; width:19px; height:16px; border-radius:50% 50% 0 0; background:#f6f8fc; }
       .profile-drawer { width:min(390px,92vw); }

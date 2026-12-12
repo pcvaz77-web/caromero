@@ -54,7 +54,7 @@ async function audience(admin:any, campaign:Campaign):Promise<{recipients:Recipi
     const results = await Promise.all([
       admin.from('profiles').select('id,email,full_name').in('id',ids),
       admin.from('platform_communication_preferences')
-        .select('user_id,whatsapp_e164,email_updates,whatsapp_updates,unsubscribe_token').in('user_id',ids),
+        .select('user_id,whatsapp_e164,email_updates,email_opted_out_at,whatsapp_updates,unsubscribe_token').in('user_id',ids),
       admin.from('platform_account_access').select('user_id,status').in('user_id',ids)
     ])
     if (results.some(result => result.error)) throw new Error('recipient_lookup_failed')
@@ -69,15 +69,17 @@ async function audience(admin:any, campaign:Campaign):Promise<{recipients:Recipi
   for (const userId of userIds) {
     const profile = profileById.get(userId)
     const pref = prefById.get(userId)
-    if (!activeAccounts.has(userId) || !profile || !pref) continue
-    if (!pref.email_updates && !pref.whatsapp_updates) continue
+    if (!activeAccounts.has(userId) || !profile) continue
+    const emailEligible = !!String(profile.email || '').trim() && !pref?.email_opted_out_at
+    const whatsappEligible = pref?.whatsapp_updates === true && !!pref?.whatsapp_e164
+    if (!emailEligible && !whatsappEligible) continue
     recipients.push({
       userId, email:String(profile.email || '').trim().toLowerCase(),
       name:String(profile.full_name || '').trim(),
-      phone:pref.whatsapp_e164 || null,
-      emailUpdates:pref.email_updates === true && !!profile.email,
-      whatsappUpdates:pref.whatsapp_updates === true && !!pref.whatsapp_e164,
-      unsubscribeToken:String(pref.unsubscribe_token)
+      phone:pref?.whatsapp_e164 || null,
+      emailUpdates:emailEligible,
+      whatsappUpdates:whatsappEligible,
+      unsubscribeToken:String(pref?.unsubscribe_token || '')
     })
   }
   return {recipients,excluded:userIds.length-recipients.length}
@@ -88,7 +90,7 @@ function emailHtml(campaign:Campaign, unsubscribeUrl:string) {
   // video_url é o campo persistido na primeira migration e pode apontar
   // para qualquer conteúdo HTTPS da campanha, inclusive páginas e tutoriais.
   const link = campaign.video_url ? `<p style="margin:26px 0"><a href="${esc(campaign.video_url)}" style="display:inline-block;padding:15px 22px;border-radius:9px;background:#4b43d9;color:#fff;text-decoration:none;font-weight:700">Abrir link</a></p>` : ''
-  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><body style="margin:0;background:#edf2f8;font-family:Arial,sans-serif;color:#17233a"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:white;border-radius:16px;overflow:hidden"><tr><td style="background:#17233a;color:white;padding:24px;font-size:20px;font-weight:800">CARÔMETRO</td></tr><tr><td>${cover}</td></tr><tr><td style="padding:26px"><h1 style="font-size:27px;margin:0 0 18px">${esc(campaign.title)}</h1>${paragraphs}${link}<p style="font-size:14px;color:#64748b">Equipe Carômetro</p></td></tr><tr><td style="padding:20px 26px;background:#f4f7fb;font-size:12px;color:#64748b">Você recebeu esta mensagem porque aceitou comunicações por e-mail. <a href="${esc(unsubscribeUrl)}">Parar de receber</a>.</td></tr></table></td></tr></table></body></html>`
+  return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><body style="margin:0;background:#edf2f8;font-family:Arial,sans-serif;color:#17233a"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px"><table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:white;border-radius:16px;overflow:hidden"><tr><td style="background:#17233a;color:white;padding:24px;font-size:20px;font-weight:800">CARÔMETRO</td></tr><tr><td>${cover}</td></tr><tr><td style="padding:26px"><h1 style="font-size:27px;margin:0 0 18px">${esc(campaign.title)}</h1>${paragraphs}${link}<p style="font-size:14px;color:#64748b">Equipe Carômetro</p></td></tr><tr><td style="padding:20px 26px;background:#f4f7fb;font-size:12px;color:#64748b">Você recebeu esta mensagem no e-mail da sua conta do Carômetro. <a href="${esc(unsubscribeUrl)}">Parar de receber</a>.</td></tr></table></td></tr></table></body></html>`
 }
 
 Deno.serve(async request => {
@@ -134,7 +136,7 @@ Deno.serve(async request => {
       .update({whatsapp_updates:false}).eq('user_id',target.userId)
     return optoutError ? reply(request,{ok:false,code:'optout_failed'},500) : reply(request,{ok:true})
   }
-  if (!emailRecipients.length) return reply(request,{ok:false,code:'no_opted_in_recipients'},400)
+  if (!emailRecipients.length) return reply(request,{ok:false,code:'no_email_recipients'},400)
   if (emailRecipients.length > 100) return reply(request,{ok:false,code:'audience_limit_100'},400)
   const brevoKey = Deno.env.get('BREVO_API_KEY') ?? ''
   const senderEmail = Deno.env.get('CAROMETRO_CAMPAIGN_SENDER_EMAIL') ?? ''
@@ -151,10 +153,15 @@ Deno.serve(async request => {
       .insert({campaign_id:campaign.id,user_id:recipient.userId,channel:'email',status:'queued'})
       .select('id').single()
     if (slotError || !slot) { failed++; continue }
-    const {data:current} = await admin.from('platform_communication_preferences')
-      .select('email_updates,unsubscribe_token').eq('user_id',recipient.userId).maybeSingle()
-    if (!current?.email_updates) {
-      await admin.from('platform_communication_deliveries').update({status:'skipped',error_code:'opted_out'}).eq('id',slot.id)
+    const {error:ensureError} = await admin.from('platform_communication_preferences')
+      .upsert({user_id:recipient.userId},{onConflict:'user_id',ignoreDuplicates:true})
+    const {data:current,error:prefError} = ensureError ? {data:null,error:ensureError} :
+      await admin.from('platform_communication_preferences')
+        .select('email_opted_out_at,unsubscribe_token').eq('user_id',recipient.userId).maybeSingle()
+    if (prefError || !current?.unsubscribe_token || current.email_opted_out_at) {
+      if (prefError || !current?.unsubscribe_token) failed++
+      await admin.from('platform_communication_deliveries')
+        .update({status:prefError || !current?.unsubscribe_token?'failed':'skipped',error_code:current?.email_opted_out_at?'opted_out':'preference_lookup_failed'}).eq('id',slot.id)
       continue
     }
     const {data:authData,error:authError} = await admin.auth.admin.getUserById(recipient.userId)

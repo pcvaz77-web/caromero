@@ -49,7 +49,7 @@ test('internal tutors receive a school-scoped notification', () => {
 });
 
 test('CEPI frontend is loaded explicitly', () => {
-  assert.match(index, /'cepi-tutoring\.js\?v=25'/);
+  assert.match(index, /'cepi-tutoring\.js\?v=28'/);
   assert.match(frontend, /cepiNav\.innerHTML = '<span>Meu CEPI<\/span>'/);
   assert.match(frontend, />Tutoria</);
   assert.match(frontend, />Relatório</);
@@ -84,8 +84,8 @@ test('tutoring PDF contains only the individual form scope', () => {
   assert.match(frontend, /datas dos atendimentos e as perguntas e respostas/i);
   assert.match(frontend, /include_in_report !== false/);
   assert.match(frontend, /getActiveSchoolMembership/);
-  assert.match(frontend, /doc\.text\('Relatório da Tutoria', pageWidth \/ 2, titleY, \{ align:'center' \}\)/);
-  assert.match(frontend, /const titleY = hasLogos \? 22 : 16;/);
+  assert.match(frontend, /title:'Ficha individual de atendimento de tutoria'/);
+  assert.match(frontend, /CarometroPrintBranding\.drawPdfHeader/);
 });
 
 test('individual tutoring form follows the official CEPI model', () => {
@@ -104,6 +104,14 @@ test('individual tutoring form follows the official CEPI model', () => {
   assert.match(frontend, /O registro foi lido e discutido com o tutorando/);
   assert.match(frontend, /Salvar rascunho/);
   assert.match(frontend, /status === 'completed'/);
+});
+
+test('componentes curriculares vêm dos blocos e aceitam múltiplas escolhas', () => {
+  assert.match(frontend, /window\.CepiBlocks\?\.plan\(stage,block\)/);
+  assert.match(frontend, /for \(let block=1; block<=6; block\+\+\)/);
+  assert.match(frontend, /type="checkbox" name="cepiSubject"/);
+  assert.match(frontend, /answers\.subject = \[\.\.\.document\.querySelectorAll\('\[name="cepiSubject"\]:checked'\)\]/);
+  assert.match(frontend, /Array\.isArray\(answer\) \? answer\.join\(', '\)/);
 });
 
 test('internal tutor notes are excluded from the PDF schema', () => {

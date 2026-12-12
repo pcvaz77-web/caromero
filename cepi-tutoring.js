@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let assignments = [];
   let candidates = [];
   let activityByStudent = new Map();
-  const collapsedTutorIds = new Set();
+  const expandedTutorIds = new Set();
   let accessRefreshPromise = null;
   let accessPollTimer = null;
   let tutorLabelsSchoolId = null;
@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
   formModal.innerHTML = `<section class="modal cepi-form-dialog"><div class="modal-head"><div><span class="cepi-kicker">FICHA INDIVIDUAL</span><h3 id="cepiFormTitle">Novo atendimento</h3><div class="cepi-form-student"><strong id="cepiFormStudentName"></strong><span class="meta" id="cepiFormStudentClass"></span><div id="cepiFormStudentLabels" class="cepi-form-student-labels"></div></div></div><button class="close" type="button" data-cepi-close="cepiFormModal">×</button></div><form id="cepiAttendanceForm" class="form"><input id="cepiFormAssignment" type="hidden"><input id="cepiFormId" type="hidden"><div class="cepi-form-body">
     <div class="cepi-form-section"><h4>Identificação e projetos</h4><div class="cepi-filter-grid"><div class="field"><label for="cepiFormDate">Data do atendimento</label><input id="cepiFormDate" type="date" required></div><div class="field"><label>Turma</label><input id="cepiFormClass" readonly></div></div><div class="cepi-filter-grid"><div class="field"><label for="cepiScientific">Iniciação Científica (EF)</label><input id="cepiScientific"></div><div class="field"><label for="cepiLifeProject">Projeto de Vida (EM)</label><input id="cepiLifeProject"></div></div><h4>Projeto de Eletiva</h4><div class="cepi-project-terms"><div class="field"><label for="cepiElective1">1º semestre</label><input id="cepiElective1"></div><div class="field"><label for="cepiElective2">2º semestre</label><input id="cepiElective2"></div></div><h4>PJ</h4><div class="cepi-project-terms"><div class="field"><label for="cepiPj1">1º semestre</label><input id="cepiPj1"></div><div class="field"><label for="cepiPj2">2º semestre</label><input id="cepiPj2"></div></div></div>
     <div class="cepi-form-section"><h4>Desenvolvimento do estudante</h4><div class="field"><label>Competências trabalhadas</label><div class="cepi-competencies"><label><input type="checkbox" name="cepiCompetency" value="Pessoal — Aprender a ser"> Pessoal — Aprender a ser</label><label><input type="checkbox" name="cepiCompetency" value="Social-relacional — Aprender a conviver"> Social-relacional — Aprender a conviver</label><label><input type="checkbox" name="cepiCompetency" value="Cognitiva — Aprender a conhecer"> Cognitiva — Aprender a conhecer</label><label><input type="checkbox" name="cepiCompetency" value="Produtiva — Aprender a fazer"> Produtiva — Aprender a fazer</label></div></div><div class="field"><label for="cepiNarrative">Relato do atendimento</label><textarea id="cepiNarrative" required></textarea></div><div class="field"><label for="cepiAgreements">Orientações e combinados</label><textarea id="cepiAgreements" required></textarea></div></div>
-    <div class="cepi-form-section"><h4>Dificuldades no desenvolvimento acadêmico</h4><div class="cepi-filter-grid"><div class="field"><label for="cepiSubject">Componente curricular</label><input id="cepiSubject"></div><div class="field"><label for="cepiTerm">Bimestre</label><select id="cepiTerm"><option value="">Selecione</option><option>1º bimestre</option><option>2º bimestre</option><option>3º bimestre</option><option>4º bimestre</option></select></div></div><div class="field"><label for="cepiDifficulty">Dificuldade identificada</label><textarea id="cepiDifficulty"></textarea></div><div class="field"><label for="cepiDirections">Direcionamentos</label><textarea id="cepiDirections"></textarea></div></div>
+    <div class="cepi-form-section"><h4>Dificuldades no desenvolvimento acadêmico</h4><div class="cepi-filter-grid"><div class="field"><label id="cepiSubjectLabel" for="cepiSubjectToggle">Componentes curriculares</label><button id="cepiSubjectToggle" class="cepi-subject-toggle" type="button" aria-labelledby="cepiSubjectLabel cepiSubjectSummary" aria-expanded="false" aria-controls="cepiSubjectOptions"><span id="cepiSubjectSummary">Selecione as disciplinas</span><span aria-hidden="true">⌄</span></button><div id="cepiSubjectOptions" class="cepi-subject-options hidden" role="group" aria-label="Componentes curriculares"></div></div><div class="field"><label for="cepiTerm">Bimestre</label><select id="cepiTerm"><option value="">Selecione</option><option>1º bimestre</option><option>2º bimestre</option><option>3º bimestre</option><option>4º bimestre</option></select></div></div><div class="field"><label for="cepiDifficulty">Dificuldade identificada</label><textarea id="cepiDifficulty"></textarea></div><div class="field"><label for="cepiDirections">Direcionamentos</label><textarea id="cepiDirections"></textarea></div></div>
     <div class="cepi-form-section"><h4>Ciência do tutorando</h4><label class="cepi-ack"><input id="cepiAcknowledged" type="checkbox"> O registro foi lido e discutido com o tutorando</label><div class="field"><label for="cepiAcknowledgedName">Nome do estudante</label><input id="cepiAcknowledgedName" readonly></div><div class="field"><label for="cepiInternalNotes">Observações internas do tutor <span class="meta">(não aparecem no PDF)</span></label><textarea id="cepiInternalNotes"></textarea></div></div>
     </div><div class="actions"><button id="saveCepiDraft" class="btn secondary" type="button">Salvar rascunho</button><button class="btn primary" type="submit">Concluir ficha</button></div></form></section>`;
   document.body.appendChild(formModal);
@@ -144,6 +144,13 @@ document.addEventListener('DOMContentLoaded', () => {
     #cepiFormModal .cepi-form-section>h4:first-child{display:flex;align-items:center;gap:10px;margin:0 0 20px;color:#1b3157;font-size:17px;font-weight:800;letter-spacing:-.02em}
     #cepiFormModal .cepi-form-section>h4:first-child::before{content:"";width:5px;height:22px;flex:none;border-radius:99px;background:var(--cepi-section-color)}
     #cepiFormModal .cepi-form-section>h4:not(:first-child){margin:4px 0 12px;padding-top:15px;border-top:1px solid #edf0f5;color:#405573;font-size:14px;font-weight:800}
+    #cepiFormModal .cepi-subject-toggle{width:100%;min-height:48px;padding:10px 12px;border:1px solid #cbd6e9;border-radius:10px;background:#fff;color:#253b62;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;font:inherit}
+    #cepiFormModal .cepi-subject-toggle:focus-visible{outline:2px solid #5579e9;outline-offset:2px}
+    #cepiFormModal .cepi-subject-options{max-height:190px;overflow:auto;margin-top:5px;padding:6px;border:1px solid #cbd6e9;border-radius:10px;background:#fff;box-shadow:0 8px 22px #253b621a}
+    #cepiFormModal .cepi-subject-options.hidden{display:none}
+    #cepiFormModal .cepi-subject-options label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;font-size:13px;cursor:pointer}
+    #cepiFormModal .cepi-subject-options label:hover{background:#f1f5ff}
+    #cepiFormModal .cepi-subject-options input{width:auto;min-height:0;margin:0}
     #cepiFormModal .cepi-filter-grid,#cepiFormModal .cepi-project-terms{column-gap:16px}
     #cepiFormModal .field{margin-bottom:17px}
     #cepiFormModal .cepi-form-section>.field:last-child,#cepiFormModal .cepi-project-terms:last-child .field{margin-bottom:0}
@@ -187,7 +194,19 @@ document.addEventListener('DOMContentLoaded', () => {
     #cepiModal .cepi-feature-icon{width:52px;height:52px;border-radius:15px;background:#ffffff24;color:#fff;font-size:26px}
     #cepiModal .cepi-feature-card>strong{width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#ffffff24;font-size:18px;font-weight:600}
     @media(max-width:800px){#cepiModal .cepi-home{grid-template-columns:1fr;padding:16px;gap:10px}#cepiModal .cepi-dialog>.modal-head{padding:24px 22px}#cepiModal .cepi-feature-card{min-height:98px;padding:15px}}
-    @media(prefers-reduced-motion:reduce){#cepiModal .cepi-feature-card,#cepiModal .cepi-dialog>.modal-head .close{transition:none}}
+    #cepiModal #cepiManagementActions .btn{color:#fff;border:1px solid transparent;box-shadow:0 6px 16px #28466f23;transition:filter .16s ease,transform .16s ease,box-shadow .16s ease}
+    #cepiModal #cepiManagementActions #newTutor{background:linear-gradient(115deg,#119466,#2dc77e);box-shadow:0 6px 16px #15986d36}
+    #cepiModal #cepiManagementActions #newAssignment{background:linear-gradient(115deg,#4668e8,#8130dc);box-shadow:0 6px 16px #604cdb35}
+    #cepiModal #cepiManagementActions #cepiChoiceManagerButton{background:linear-gradient(115deg,#f8d96b,#f3ae3a);color:#493308;border-color:#e8b547;box-shadow:0 6px 16px #d99d3133}
+    #cepiModal #cepiManagementActions .btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+    #cepiModal .cepi-tutor-actions .btn{border:1px solid transparent;box-shadow:0 5px 12px #28466f24;transition:filter .16s ease,transform .16s ease}
+    #cepiModal .cepi-tutor-actions [data-toggle-tutor]{background:linear-gradient(115deg,#3975df,#4f50cf);color:#fff}
+    #cepiModal .cepi-tutor-actions [data-edit-tutor]{background:linear-gradient(115deg,#ffe17a,#f2b63f);color:#392b0c}
+    #cepiModal .cepi-tutor-actions [data-remove-tutor]{background:linear-gradient(115deg,#f26469,#d9364b);color:#fff}
+    #cepiModal .cepi-tutor-actions .btn:hover{filter:brightness(1.06);transform:translateY(-1px)}
+    #cepiModal .cepi-tutor-actions .btn:focus-visible{outline:3px solid #1e5cb6;outline-offset:2px}
+    @media(max-width:600px){#cepiModal #cepiManagementActions{grid-template-columns:1fr}}
+    @media(prefers-reduced-motion:reduce){#cepiModal .cepi-feature-card,#cepiModal .cepi-dialog>.modal-head .close,#cepiModal #cepiManagementActions .btn{transition:none}}
   `;
   document.head.appendChild(style);
 
@@ -392,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const observationBadges = leadershipLabels.map(label => `<span class="cepi-leadership-label">${escapeHtml(label)}</span>`).join('') + otherLabels.map(label => `<span>${escapeHtml(label)}</span>`).join('');
         return `<div class="cepi-student-row"><div class="cepi-student-photo">${photo}</div><div class="cepi-student-info"><b>${escapeHtml(student.name || 'Aluno')}</b><small>${escapeHtml(student.className || 'Turma não informada')}</small><div class="cepi-student-labels">${observationBadges}<span>Tutor(a): ${escapeHtml(tutor.display_name)}</span><span>Conselheiro(a): ${escapeHtml(counselorNames.join(' · ') || 'não definido')}</span></div><div class="cepi-student-status">${tutorStatusHtml(student, activity)}</div></div><div class="cepi-row-actions"><button class="btn primary" type="button" data-new-cepi-form="${escapeHtml(item.id)}">Nova ficha</button><button class="btn secondary" type="button" data-cepi-history="${escapeHtml(item.student_id)}">Histórico</button><button class="btn secondary" type="button" data-tutoring-details="${escapeHtml(item.student_id)}">Ver detalhes</button>${access.can_manage ? `<button class="btn secondary" type="button" data-transfer-assignment="${escapeHtml(item.id)}">Trocar tutor</button><button class="btn secondary" type="button" data-end-assignment="${escapeHtml(item.id)}">Encerrar vínculo</button>` : ''}</div><div class="cepi-student-expanded hidden" data-tutoring-panel="${escapeHtml(item.student_id)}"><section><b>Ocorrências</b><ul>${occurrences}</ul></section><section><b>Frequência</b><ul>${attendance}</ul></section><section><b>Livro/Revisa</b><ul>${books}</ul></section></div></div>`;
       }).join('') : '<div class="cepi-empty">Nenhum tutorando atribuído.</div>';
-      const collapsed = collapsedTutorIds.has(tutor.id);
+      const collapsed = !expandedTutorIds.has(tutor.id);
       return `<section class="cepi-tutor-group"><div class="cepi-tutor-head"><div><b>${escapeHtml(tutor.display_name)}</b><small>${escapeHtml(type)}${tutor.email ? ` · ${escapeHtml(tutor.email)}` : ''}</small></div><div class="cepi-tutor-actions"><span class="pill light">${tutorAssignments.length} tutorando(s)</span><button class="btn secondary" type="button" data-toggle-tutor="${escapeHtml(tutor.id)}" aria-expanded="${collapsed ? 'false' : 'true'}">${collapsed ? 'Expandir lista' : 'Retrair lista'}</button>${access.can_manage ? `<button class="btn secondary" type="button" data-edit-tutor="${escapeHtml(tutor.id)}">Editar</button><button class="btn secondary" type="button" data-remove-tutor="${escapeHtml(tutor.id)}">Remover</button>` : ''}</div></div><div class="cepi-students ${collapsed ? 'hidden' : ''}">${rows}</div></section>`;
     }).join('') || '<div class="cepi-empty">Nenhum resultado para os filtros informados.</div>';
     target.querySelectorAll('[data-end-assignment]').forEach(button => button.onclick = () => endAssignment(button.dataset.endAssignment));
@@ -401,7 +420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     target.querySelectorAll('[data-remove-tutor]').forEach(button => button.onclick = () => removeTutor(button.dataset.removeTutor));
     target.querySelectorAll('[data-toggle-tutor]').forEach(button => button.onclick = () => {
       const tutorId = button.dataset.toggleTutor;
-      if (collapsedTutorIds.has(tutorId)) collapsedTutorIds.delete(tutorId); else collapsedTutorIds.add(tutorId);
+      if (expandedTutorIds.has(tutorId)) expandedTutorIds.delete(tutorId); else expandedTutorIds.add(tutorId);
       renderTutoring();
     });
     target.querySelectorAll('[data-new-cepi-form]').forEach(button => button.onclick = () => openAttendanceForm(button.dataset.newCepiForm));
@@ -607,7 +626,7 @@ document.addEventListener('DOMContentLoaded', () => {
     { id:'competencies', label:'Competências trabalhadas' },
     { id:'narrative', label:'Relato do atendimento' },
     { id:'agreements', label:'Orientações e combinados' },
-    { id:'subject', label:'Componente curricular' },
+    { id:'subject', label:'Componentes curriculares' },
     { id:'term', label:'Bimestre' },
     { id:'difficulty', label:'Dificuldade identificada' },
     { id:'directions', label:'Direcionamentos' },
@@ -618,12 +637,37 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const formFieldMap = {
     scientific_initiation:'cepiScientific', life_project:'cepiLifeProject', elective_1:'cepiElective1', elective_2:'cepiElective2',
-    pj_1:'cepiPj1', pj_2:'cepiPj2', narrative:'cepiNarrative', agreements:'cepiAgreements', subject:'cepiSubject',
+    pj_1:'cepiPj1', pj_2:'cepiPj2', narrative:'cepiNarrative', agreements:'cepiAgreements',
     term:'cepiTerm', difficulty:'cepiDifficulty', directions:'cepiDirections', acknowledged_name:'cepiAcknowledgedName', internal_notes:'cepiInternalNotes'
   };
 
+  function subjectValues(value) {
+    return Array.isArray(value) ? value.map(item => String(item || '').trim()).filter(Boolean) : String(value || '').split(',').map(item => item.trim()).filter(Boolean);
+  }
+  function renderSubjectOptions(saved=[]) {
+    const subjects = new Set(saved);
+    for (const stage of ['fundamental_ii','medio']) for (let block=1; block<=6; block++) {
+      for (const entry of window.CepiBlocks?.plan(stage,block) || []) subjects.add(entry.subject);
+    }
+    const target = document.getElementById('cepiSubjectOptions');
+    target.innerHTML = [...subjects].sort((a,b) => a.localeCompare(b,'pt-BR')).map(subject => `<label><input type="checkbox" name="cepiSubject" value="${escapeHtml(subject)}">${escapeHtml(subject)}</label>`).join('');
+    target.querySelectorAll('input').forEach(input => { input.checked = saved.includes(input.value); });
+    updateSubjectSummary();
+  }
+  function updateSubjectSummary() {
+    const selected = [...document.querySelectorAll('[name="cepiSubject"]:checked')].map(input => input.value);
+    document.getElementById('cepiSubjectSummary').textContent = selected.length ? selected.join(', ') : 'Selecione as disciplinas';
+  }
+  document.getElementById('cepiSubjectToggle').onclick = () => {
+    const options = document.getElementById('cepiSubjectOptions');
+    const expanded = options.classList.toggle('hidden') === false;
+    document.getElementById('cepiSubjectToggle').setAttribute('aria-expanded',String(expanded));
+  };
+  document.getElementById('cepiSubjectOptions').onchange = updateSubjectSummary;
+
   function fillAttendanceAnswers(answers={}) {
     Object.entries(formFieldMap).forEach(([key,id]) => { document.getElementById(id).value = answers[key] || ''; });
+    renderSubjectOptions(subjectValues(answers.subject));
     document.querySelectorAll('[name="cepiCompetency"]').forEach(input => { input.checked = (answers.competencies || []).includes(input.value); });
     document.getElementById('cepiAcknowledged').checked = answers.acknowledged === true || answers.acknowledged === 'Sim';
   }
@@ -631,6 +675,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function collectAttendanceAnswers() {
     const answers = {};
     Object.entries(formFieldMap).forEach(([key,id]) => { answers[key] = document.getElementById(id).value.trim(); });
+    answers.subject = [...document.querySelectorAll('[name="cepiSubject"]:checked')].map(input => input.value);
     answers.competencies = [...document.querySelectorAll('[name="cepiCompetency"]:checked')].map(input => input.value);
     answers.acknowledged = document.getElementById('cepiAcknowledged').checked ? 'Sim' : 'Não';
     return answers;
@@ -641,6 +686,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const student = students.find(item => item.id === assignment?.student_id);
     if (!assignment || !student) { toast('Vínculo de tutoria não encontrado.'); return; }
     document.getElementById('cepiAttendanceForm').reset();
+    document.getElementById('cepiSubjectOptions').classList.add('hidden');
+    document.getElementById('cepiSubjectToggle').setAttribute('aria-expanded','false');
     document.getElementById('cepiFormAssignment').value = assignment.id;
     document.getElementById('cepiFormId').value = existingForm?.id || '';
     document.getElementById('cepiFormTitle').textContent = existingForm ? 'Editar rascunho' : 'Novo atendimento';
@@ -790,17 +837,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (pageNumber) doc.addPage();
       pageNumber += 1;
       doc.setFillColor(...accent); doc.rect(0, 0, pageWidth, 3, 'F');
-      const hasLogos = !!(branding?.school_logo_data || branding?.state_logo_data);
-      if (hasLogos) window.CarometroPrintBranding?.drawPdf(doc,branding,{pageWidth,left:margin,right:margin,top:8,width:26,height:22});
-      const titleY = hasLogos ? 22 : 16;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(16); setColor(navy);
-      doc.text('Relatório da Tutoria', pageWidth / 2, titleY, { align:'center' });
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(10); setColor(muted);
-      const schoolLines = doc.splitTextToSize(schoolName, contentWidth - 10);
-      schoolLines.forEach((schoolLine, index) => doc.text(schoolLine, pageWidth / 2, titleY + 7 + index * 4.2, { align:'center' }));
-      const ruleY = titleY + 11 + (schoolLines.length - 1) * 4.2;
-      doc.setDrawColor(...line); doc.line(margin, ruleY, pageWidth - margin, ruleY);
-      y = ruleY + 6;
+      y = window.CarometroPrintBranding.drawPdfHeader(doc,branding,{pageWidth,left:margin,right:margin,top:8,logoWidth:26,logoHeight:22,fallbackSchoolName:schoolName,title:'Ficha individual de atendimento de tutoria'});
       if (pageNumber > 1) {
         doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); setColor(muted);
         const context = [student.name, currentDate ? `Atendimento em ${currentDate}` : '', currentTutorName ? `Tutor(a): ${currentTutorName}` : ''].filter(Boolean).join('  •  ');
@@ -934,12 +971,21 @@ document.addEventListener('DOMContentLoaded', () => {
   cepiNav.onclick = () => { showCepiHome(); modal.classList.remove('hidden'); };
   document.getElementById('backToCepi').onclick = showCepiHome;
   document.getElementById('openTutoring').onclick = async () => {
+    expandedTutorIds.clear();
     document.getElementById('cepiTitle').textContent = 'Tutoria';
     document.getElementById('cepiSubtitle').textContent = 'Tutores e tutorandos, inclusive entre turmas diferentes.';
     document.getElementById('cepiHome').classList.add('hidden');
     document.getElementById('cepiTutoring').classList.remove('hidden');
     await loadTutoring();
   };
+  let refreshingTutorChoices = false;
+  setInterval(async () => {
+    if (refreshingTutorChoices || document.hidden || modal.classList.contains('hidden') ||
+        document.getElementById('cepiTutoring').classList.contains('hidden')) return;
+    refreshingTutorChoices = true;
+    try { await loadTutoring(); }
+    finally { refreshingTutorChoices = false; }
+  }, 15000);
   document.getElementById('openTutoringReport').onclick = async () => { await loadTutoring(); openReportForm(); };
   document.getElementById('newTutor').onclick = () => openTutorForm();
   document.getElementById('newAssignment').onclick = openAssignmentForm;
