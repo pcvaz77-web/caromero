@@ -40,6 +40,7 @@ function clearErrors() {
 }
 
 let onboardingBusy = false;
+let currentOnboardingState = 'unknown';
 function syncOnboardingSubmit() {
   $('onboardingSubmit').disabled = onboardingBusy ||
     !normalizeWhatsApp($('onboardingWhatsApp').value) || !$('onboardingUpdates').checked;
@@ -60,10 +61,11 @@ function roleLabel(role) {
 
 async function loadOnboardingStatus() {
   const { data, error } = await db.rpc('current_user_onboarding_status');
-  if (error || !Array.isArray(data) || !data[0]
-      || typeof data[0].has_password !== 'boolean'
-      || typeof data[0].has_name !== 'boolean') return 'unknown';
-  const { has_password, has_name } = data[0];
+  if (error) { console.warn('Falha ao consultar cadastro', error); return 'unknown'; }
+  const status = Array.isArray(data) ? data[0] : data;
+  if (!status || typeof status.has_password !== 'boolean'
+      || typeof status.has_name !== 'boolean') return 'unknown';
+  const { has_password, has_name } = status;
   if (!has_password && !has_name) return 'needs_both';
   if (!has_password && has_name) return 'needs_password';
   if (has_password && !has_name) return 'needs_name';
@@ -71,6 +73,7 @@ async function loadOnboardingStatus() {
 }
 
 function renderOnboarding(state) {
+  currentOnboardingState = state;
   $('sessionStatusError').classList.toggle('hidden', state !== 'unknown');
   $('onboardingForm').classList.toggle('hidden', state === 'unknown' || state === 'ready');
   $('continueBtn').classList.toggle('hidden', state !== 'ready');
@@ -325,10 +328,11 @@ syncOnboardingSubmit();
 $('onboardingForm').onsubmit = async event => {
   event.preventDefault(); clearErrors(); busy(true);
   try {
-    const state = await loadOnboardingStatus();
-    renderOnboarding(state);
+    // O estado já foi confirmado ao abrir o formulário. Reconsultá-lo aqui
+    // fazia uma falha temporária de rede esconder o formulário e perder a tentativa.
+    const state = currentOnboardingState;
     if (state === 'unknown') { showError('sessionError', 'Não foi possível confirmar o estado da sua conta. Tente novamente.'); return; }
-    if (state === 'ready') { await acceptInvitationIfReady(); return; }
+    if (state === 'ready') { await acceptInvitation(); return; }
     const needsName = state === 'needs_both' || state === 'needs_name';
     const needsPassword = state === 'needs_both' || state === 'needs_password';
     const name = $('onboardingName').value.trim();
@@ -362,14 +366,16 @@ $('onboardingForm').onsubmit = async event => {
     if (authError) { showError('sessionError', authError.message); return; }
     if (needsPassword) {
       const { error: markError } = await db.rpc('mark_current_user_password_set');
-      if (markError) { showError('sessionError', 'Não foi possível confirmar sua senha agora. Tente novamente.'); await refreshOnboarding(); return; }
+      if (markError) { showError('sessionError', 'Não foi possível confirmar sua senha agora. Tente novamente.'); return; }
     }
     if (needsName) {
       const { error: profileError } = await db.from('profiles')
         .upsert({ id: user.id, full_name: name, email: user.email }, { onConflict: 'id' });
-      if (profileError) { showError('sessionError', 'Não foi possível salvar seu nome. Tente novamente.'); await refreshOnboarding(); return; }
+      if (profileError) { showError('sessionError', 'Não foi possível salvar seu nome. Tente novamente.'); return; }
     }
-    await acceptInvitationIfReady();
+    // Cada gravação obrigatória retornou sucesso; uma leitura redundante neste
+    // instante não pode impedir o aceite nem limpar os campos preenchidos.
+    await acceptInvitation();
   } catch {
     showError('sessionError', 'Não foi possível concluir o cadastro agora. Confira sua conexão e tente novamente. Os dados que já tiverem sido salvos serão preservados.');
   } finally { busy(false); }
