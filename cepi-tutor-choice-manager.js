@@ -23,17 +23,18 @@ document.addEventListener('DOMContentLoaded', () => {
     .cepi-choice-link-limit-row .cepi-auto{border:0;background:linear-gradient(125deg,#2379ce,#4948ba);color:#fff;padding:7px;border-radius:7px;font-size:11px;font-weight:800;box-shadow:0 5px 11px #142b5055}
     .cepi-choice-link-limits .cepi-save-limits{width:max-content;background:linear-gradient(125deg,#169f79,#1673bd);color:#fff;border:0;padding:9px 14px;border-radius:8px;font-weight:800;box-shadow:0 7px 14px #10244755}
     .cepi-distribution-dialog{width:min(700px,calc(100vw - 24px));max-height:90dvh;display:flex;flex-direction:column}
-    .cepi-distribution-dialog>.form{overflow:auto}.cepi-distribution-stages{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .cepi-distribution-dialog>.form{display:flex;flex-direction:column;gap:18px;overflow:auto}.cepi-distribution-stages{display:flex;gap:16px;flex-wrap:wrap}
     .cepi-distribution-stages button,.cepi-distribute-button,#cepiChoiceDistributionButton,#cepiChoiceManagerButton{position:relative;overflow:hidden;border:0;border-radius:10px;color:#fff;font-weight:800;box-shadow:0 9px 18px #10244755}
     .cepi-distribution-stages button{padding:12px 16px;background:linear-gradient(120deg,#26476e,#415b88)}
     .cepi-distribution-stages button[aria-pressed="true"]{background:linear-gradient(120deg,#236cd3,#6940d8)}
-    .cepi-distribution-count{padding:17px;margin-bottom:14px;border-radius:14px;background:linear-gradient(130deg,#132d55,#35579d);color:#fff;box-shadow:0 11px 24px #14294b55}
+    .cepi-distribution-count{padding:17px;border-radius:14px;background:linear-gradient(130deg,#132d55,#35579d);color:#fff;box-shadow:0 11px 24px #14294b55}
     .cepi-distribution-count strong{display:block;font-size:34px;line-height:1.1}.cepi-distribution-count span{font-size:12px;font-weight:700}
-    .cepi-distribution-people{border:1px solid #cbd9f3;border-radius:12px;overflow:hidden;background:#fff;margin-bottom:16px}
+    .cepi-distribution-people{border:1px solid #cbd9f3;border-radius:12px;overflow:hidden;background:#fff}
     .cepi-distribution-people summary{cursor:pointer;padding:13px 16px;background:linear-gradient(120deg,#1f4e87,#4b55ac);color:#fff;font-weight:800}
     .cepi-distribution-people ul{list-style:none;margin:0;padding:9px 16px}.cepi-distribution-people li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e6ecf7}
     .cepi-distribution-people li:last-child{border:0}.cepi-distribution-people li span{color:#176b60;font-weight:800}
     .cepi-distribute-button{width:100%;padding:13px 18px;background:linear-gradient(120deg,#0b956e,#1b79cc)}
+    .cepi-distribution-dialog #cepiDistributionStatus{margin:0}
     #cepiChoiceDistributionButton{background:linear-gradient(120deg,#145b9a,#5843ca);padding:10px 15px}
     #cepiChoiceManagerButton{background:linear-gradient(120deg,#145b9a,#5843ca);padding:10px 15px}
     .cepi-distribute-button:after,#cepiChoiceDistributionButton:after,#cepiChoiceManagerButton:after,.cepi-choice-limit button:after,.cepi-auto:after,.cepi-save-limits:after{content:"";position:absolute;inset:0 auto 0 -70%;width:38%;transform:skewX(-24deg);background:linear-gradient(90deg,transparent,#ffffff85,transparent);animation:cepi-choice-shine 4s ease-in-out infinite;pointer-events:none}
