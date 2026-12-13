@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     .cepi-group-choice-mode{display:grid;gap:10px;padding:15px;border:1px solid #cbd9ee;border-radius:12px;background:linear-gradient(120deg,#f4f8ff,#f7f4ff)}
     .cepi-group-choice-mode label{display:flex!important;align-items:center;gap:9px;padding:10px;border-radius:9px;background:#fff}.cepi-group-choice-mode input{width:18px!important;min-height:18px!important;accent-color:#366bd0}
     .cepi-group-choice-mode small{color:#425675;font-weight:500}
-    #cepiGroupChoiceModal{z-index:300!important}#cepiGroupChoiceModal .cgc-dialog{width:min(900px,calc(100vw - 22px));max-height:92dvh;display:flex;flex-direction:column}
+    #cepiGroupChoiceModal{z-index:450!important}#cepiGroupChoiceModal .cgc-dialog{width:min(900px,calc(100vw - 22px));max-height:92dvh;display:flex;flex-direction:column}
     #cepiGroupChoiceModal .cgc-body{padding:18px;overflow:auto;display:grid;gap:17px}.cgc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .cgc-field{display:grid;gap:6px;font-weight:750;color:#21395b}.cgc-field input,.cgc-field select{width:100%;min-height:42px;padding:8px 10px;border:1px solid #b9cae8;border-radius:10px;background:#fff;color:#182f50}
     .cgc-picker{border:1px solid #cbd9ee;border-radius:12px;overflow:hidden;background:#fff}.cgc-picker summary{cursor:pointer;padding:12px 15px;background:linear-gradient(120deg,#1e4d82,#5154a9);color:#fff;font-weight:800}
