@@ -109,6 +109,15 @@ begin
       where g.id=any(p_group_ids) and g.kind='clube' and gc.class_id=selected.class_id)) then
     raise exception 'Cada turma precisa ter ao menos uma eletiva e um clube disponíveis.';
   end if;
+  if exists(select 1 from unnest(p_class_ids) selected(class_id) where not exists(
+    select 1 from public.cepi_groups e
+    join public.cepi_group_classes ec on ec.group_id=e.id and ec.class_id=selected.class_id
+    join public.cepi_groups c on c.id=any(p_group_ids) and c.kind='clube'
+    join public.cepi_group_classes cc on cc.group_id=c.id and cc.class_id=selected.class_id
+    where e.id=any(p_group_ids) and e.kind='eletiva'
+      and (e.choice_weekday<>c.choice_weekday or e.choice_end<=c.choice_start
+        or c.choice_end<=e.choice_start)
+  )) then raise exception 'Há turma sem combinação de Eletiva e Clube em horários diferentes.'; end if;
   if exists(select 1 from public.cepi_group_choice_links l where l.school_id=p_school_id
     and l.stage=p_stage and l.academic_year=p_year and l.semester=p_semester
     and l.deleted_at is null) then raise exception 'Já existe um link para esta etapa e semestre.'; end if;
