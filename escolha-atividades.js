@@ -6,6 +6,7 @@ document.addEventListener('DOMContentLoaded',async()=>{
   let verifiedName='',verifiedClass='',options=[],current={},selected={},busy=false,receipt=null;
   const status=text=>{by('status').textContent=text||'';};
   const showResult=(title,description,success=false)=>{
+    document.body.classList.remove('choice-active');
     by('identitySection').classList.add('hidden');by('choiceSection').classList.add('hidden');by('confirmLayer').classList.add('hidden');
     by('resultTitle').textContent=title;by('resultText').textContent=description;
     by('resultSection').classList.remove('hidden');by('resultSection').classList.toggle('unavailable',!success);
@@ -16,10 +17,12 @@ document.addEventListener('DOMContentLoaded',async()=>{
     const existing=current?.[kind];
     if(existing){by(id).innerHTML=`<article class="activity-option current"><h4>${esc(existing.title)}</h4><small>Já registrado pela escola.</small></article>`;return;}
     const list=options.filter(item=>item.kind===kind);
-    by(id).innerHTML=list.map(item=>{const unavailable=item.full,chosenHere=selected[kind]===item.id;return `<article class="activity-option ${unavailable?'full':''} ${chosenHere?'selected':''}"><h4>${esc(item.title)}</h4>${item.proposal?`<p>${esc(item.proposal)}</p>`:''}<small>${item.full?'Vagas esgotadas':`${Math.max(0,Number(item.seats)-Number(item.occupied))} vaga(s) disponível(is)`}</small><button type="button" data-kind="${kind}" data-id="${esc(item.id)}" ${unavailable?'disabled':''}>${unavailable?'Indisponível':chosenHere?kind==='eletiva'?'✓ Selecionada':'✓ Selecionado':'Escolher'}</button>${chosenHere?`<p class="choice-selected-note" role="status">✓ ${kind==='eletiva'?'Eletiva selecionada':'Clube selecionado'}! Para registrar, toque em “Conferir minhas escolhas” e confirme.</p>`:''}</article>`;}).join('')||'<p>Não há atividade disponível para sua turma. Procure a coordenação.</p>';
+    by(id).innerHTML=list.map(item=>{const unavailable=item.full,chosenHere=selected[kind]===item.id;return `<article class="activity-option ${unavailable?'full':''} ${chosenHere?'selected':''}"><div class="activity-info"><h4>${esc(item.title)}</h4><small>${item.full?'Vagas esgotadas':`${Math.max(0,Number(item.seats)-Number(item.occupied))} vaga(s)`}</small></div><button type="button" data-kind="${kind}" data-id="${esc(item.id)}" ${unavailable?'disabled':''}>${unavailable?'Indisponível':chosenHere?kind==='eletiva'?'✓ Selecionada':'✓ Selecionado':'Escolher'}</button>${chosenHere?`<p class="choice-selected-note" role="status">✓ ${kind==='eletiva'?'Eletiva selecionada':'Clube selecionado'}. Confirme abaixo para registrar.</p>`:''}</article>`;}).join('')||'<p>Não há atividade disponível para sua turma. Procure a coordenação.</p>';
   }
   function renderOptions(){
     renderKind('eletiva','electiveOptions');renderKind('clube','clubOptions');
+    by('electiveSummary').textContent=current.eletiva?'Já registrado':selected.eletiva?'Selecionada':'Selecione uma';
+    by('clubSummary').textContent=current.clube?'Já registrado':selected.clube?'Selecionado':'Selecione um';
     by('reviewButton').disabled=!(chosen('eletiva')&&chosen('clube'));
   }
   if(!/^[0-9a-f]{32}$/.test(token)){showResult('Link indisponível','Peça à escola o link atual para escolher Eletiva e Clube.');return;}
@@ -45,13 +48,17 @@ document.addEventListener('DOMContentLoaded',async()=>{
       return;
     }
     status('');by('identitySection').classList.add('hidden');by('choiceSection').classList.remove('hidden');
-    by('choiceSection').scrollIntoView({block:'start',behavior:'smooth'});
+    document.body.classList.add('choice-active');window.scrollTo(0,0);
   };
+  for(const id of ['electiveGroup','clubGroup'])by(id).addEventListener('toggle',event=>{
+    if(!event.target.open)return;
+    for(const other of ['electiveGroup','clubGroup'])if(other!==id)by(other).open=false;
+  });
   by('choiceSection').onclick=event=>{
     const button=event.target.closest('button[data-kind][data-id]');if(!button||button.disabled)return;
     selected[button.dataset.kind]=button.dataset.id;renderOptions();
   };
-  by('backButton').onclick=()=>{by('choiceSection').classList.add('hidden');by('identitySection').classList.remove('hidden');status('');};
+  by('backButton').onclick=()=>{document.body.classList.remove('choice-active');by('choiceSection').classList.add('hidden');by('identitySection').classList.remove('hidden');status('');window.scrollTo(0,0);};
   by('reviewButton').onclick=()=>{
     const elective=current.eletiva?.title||options.find(item=>item.id===chosen('eletiva'))?.title;
     const club=current.clube?.title||options.find(item=>item.id===chosen('clube'))?.title;
