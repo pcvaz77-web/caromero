@@ -58,7 +58,6 @@
 #platformCampaignRoot .platform-campaign-kicker{display:block;margin-bottom:7px;color:#c73946;font-size:10px;font-weight:850;letter-spacing:.15em}
 #platformCampaignRoot[data-channel="whatsapp"] .platform-campaign-kicker{color:#078456}
 #platformCampaignRoot #platformCampaignNew{position:relative;overflow:hidden;flex:none;border:0;background:linear-gradient(120deg,#285fca,#7138db);color:#fff;box-shadow:0 7px 17px #2a4c8f4a}
-#platformCampaignRoot #platformCampaignNew::after{content:"";position:absolute;inset:0 auto 0 -65%;width:45%;transform:skewX(-22deg);background:linear-gradient(90deg,transparent,#ffffff70,transparent);animation:platformCampaignShine 4s ease-in-out infinite;pointer-events:none}
 #platformCampaignRoot .platform-campaign-form{background:#f8faff;gap:17px;padding:22px}
 #platformCampaignRoot[data-channel="whatsapp"] .platform-campaign-form{background:#f5fcf8}
 #platformCampaignRoot .platform-campaign-step{display:flex;gap:11px;align-items:center;margin:3px 0 0;color:#1c365d}
@@ -103,11 +102,7 @@
 #platformCampaignRoot .platform-campaign-actions .btn{min-height:43px}
 #platformCampaignRoot #platformCampaignSave,#platformCampaignRoot #platformCampaignPreviewButton{position:relative;overflow:hidden;border:0;background:linear-gradient(120deg,#275dce,#4d50dc);color:#fff;box-shadow:0 6px 15px #213d7950}
 #platformCampaignRoot #platformCampaignSendEmail{position:relative;overflow:hidden;border:0;background:linear-gradient(120deg,#078559,#15b875);color:#fff;box-shadow:0 6px 15px #0b684b50}
-#platformCampaignRoot .platform-campaign-actions button::after{content:"";position:absolute;inset:0 auto 0 -65%;width:45%;transform:skewX(-22deg);background:linear-gradient(90deg,transparent,#ffffff68,transparent);animation:platformCampaignShine 4s ease-in-out infinite;pointer-events:none}
 #platformCampaignRoot .platform-campaign-actions button:disabled{opacity:.55;box-shadow:none;cursor:not-allowed}
-#platformCampaignRoot .platform-campaign-actions button:disabled::after{animation:none}
-@keyframes platformCampaignShine{0%,65%{left:-65%}100%{left:130%}}
-@media(prefers-reduced-motion:reduce){#platformCampaignRoot .platform-campaign-actions button::after{animation:none}}
 .platform-user-contact-schools>details{border:1px solid #d8e2f2;border-radius:14px;background:#fff;box-shadow:0 4px 14px #182c4912;overflow:hidden}
 .platform-user-contact-schools>details>summary{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:17px 20px;cursor:pointer;color:#19345e}
 .platform-user-contact-schools>details>summary span{color:#667085;font-size:13px}
