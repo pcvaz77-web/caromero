@@ -89,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   let access = null;
   let tests = [];
+  let adaptationSetups = [];
   let questions = [];
   let questionBank = [];
   let results = [];
@@ -128,6 +129,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const assignedToTest = test => editor() && test?.assigned_teacher_ids?.includes(userId);
   const canEditQuestion = test => editor() && !test.deleted_at && assignedToTest(test) && (test.status === 'draft' || (test.status === 'ready' && !test.print_opened_at));
   const canAddQuestion = test => canEditQuestion(test) && test.status === 'draft';
+  const adaptationSetup = test => adaptationSetups.find(item=>item.test_id===test.id);
+  const canAdaptWrittenTest = test => editor() && !test.deleted_at && (manager() || adaptationSetup(test)?.teacher_ids?.includes(userId));
   const ensureContext = () => schoolId && window.getActiveSchoolId?.() === schoolId && access?.enabled === true;
   const labelClass = id => classes.find(item => item.id === id)?.name || 'Turma não encontrada';
   const gradeLabels = {6:'6º ano',7:'7º ano',8:'8º ano',9:'9º ano',medio_1:'1ª série do Ensino Médio',medio_2:'2ª série do Ensino Médio',medio_3:'3ª série do Ensino Médio'};
@@ -199,9 +202,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (accessError) throw accessError;
     const nextAccess = Array.isArray(context) ? context[0] : context;
     if (!nextAccess?.enabled) throw new Error('Meu CEPI não está habilitado nesta escola.');
-    const [roleResult,testResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult] = await Promise.all([
+    const [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult] = await Promise.all([
       db.from('school_members').select('role').eq('school_id',requestedSchool).eq('user_id',auth.user.id).eq('status','active').maybeSingle(),
       fetchAll(()=>db.from('cepi_tests').select('*').eq('school_id',requestedSchool).order('created_at',{ascending:false}).order('id')),
+      fetchAll(()=>db.from('cepi_test_adaptation_setup').select('*').eq('school_id',requestedSchool).order('test_id')),
       fetchAll(()=>db.from('cepi_test_questions').select('*').eq('school_id',requestedSchool).order('id')),
       fetchAll(()=>db.from('cepi_question_bank').select('*').eq('school_id',requestedSchool).order('created_at',{ascending:false}).order('id')),
       db.from('cepi_exam_headers').select('*').eq('school_id',requestedSchool).maybeSingle(),
@@ -212,11 +216,11 @@ document.addEventListener('DOMContentLoaded', () => {
       db.from('classes').select('id,name,archived_at').eq('school_id',requestedSchool).order('name'),
       fetchAll(()=>db.from('students').select('id,school_id,full_name,class_id,enrollment_status,has_report,photo_path').eq('school_id',requestedSchool).order('full_name').order('id'))
     ]);
-    const firstError = [roleResult,testResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult].find(result => result.error)?.error;
+    const firstError = [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult].find(result => result.error)?.error;
     if (firstError) throw firstError;
     if (window.getActiveSchoolId?.() !== requestedSchool) throw new Error('A escola ativa mudou. Abra Meu CEPI novamente.');
     schoolId = requestedSchool; access = nextAccess; userId = auth.user?.id; memberRole = roleResult.data?.role || '';
-    tests = testResult.data || []; questions = questionResult.data || []; questionBank = bankResult.data || []; results = []; examHeader = headerResult.data || null; groups = groupResult.data || [];
+    tests = testResult.data || []; adaptationSetups=adaptationResult.data||[]; questions = questionResult.data || []; questionBank = bankResult.data || []; results = []; examHeader = headerResult.data || null; groups = groupResult.data || [];
     groupClasses = groupClassResult.data || []; groupStudents = groupStudentResult.data || [];
     groupTeachers = []; groupTeachersLoaded = false;
     observationOptions = observationResult.data || [];
@@ -290,6 +294,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function bindActions(actions) { $('cepiWorkspaceContent').querySelectorAll('[data-action]').forEach(button => { button.onclick = () => actions[button.dataset.action]?.(button.dataset.id); }); }
   const statusLabel = {draft:'Em produção',ready:'Questões completas · impressão e correção liberadas',applied:'Impressão e correção liberadas',archived:'Arquivada'};
   const testQuestions = test => questions.filter(q => q.test_id === test.id);
+  function openWrittenAdaptation(id) {
+    const test=activeTests().find(item=>item.id===id);
+    if(!test || !canAdaptWrittenTest(test) || !ensureContext())return;
+    const rows=testQuestions(test);
+    window.CepiWrittenAdaptations?.open({schoolId,test,setup:adaptationSetup(test),questions:rows,students,classes,header:examHeader,userId});
+  }
   function nextStep(test) {
     const count = testQuestions(test).length;
     if (test.status === 'draft') return `Faltam ${test.question_count-count} questões. Ao completar a prova, a coordenação será avisada e a impressão e a correção ficarão disponíveis.`;
@@ -309,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('cepiWorkspaceNew').textContent=manager()?'＋ Cadastrar prova':'＋ Inserir questões';
     const visible=activeTests().filter(test=>(!testFilters.query||`${displayTitle(test.title)} ${(test.subjects||[]).join(' ')}`.toLocaleLowerCase('pt-BR').includes(testFilters.query.toLocaleLowerCase('pt-BR')))&&(!testFilters.year||String(test.academic_year)===testFilters.year)&&(!testFilters.bimester||String(test.bimester)===testFilters.bimester)&&(!testFilters.stage||test.stage===testFilters.stage)&&(!testFilters.block||String(test.block_number)===testFilters.block)&&(!testFilters.status||test.status===testFilters.status));
     const years=[...new Set(activeTests().map(test=>test.academic_year))].sort((a,b)=>b-a).map(value=>[value,String(value)]);
-    $('cepiWorkspaceContent').innerHTML = `<p class="cepi-workspace-hint">${manager()?'Cadastre, reutilize ou importe provas para esta escola. As pessoas selecionadas podem adicionar questões às provas em produção.':'Abra uma prova cadastrada pela coordenação para adicionar ou editar questões.'}</p><div class="cepi-test-filters" aria-label="Filtrar provas"><label>Buscar prova ou disciplina<input data-test-query type="search" value="${esc(testFilters.query)}" placeholder="Ex.: Arte, Bloco 4"></label><label>Ano letivo<select data-test-filter="year">${filterOptions(years,testFilters.year,'Todos')}</select></label><label>Bimestre<select data-test-filter="bimester">${filterOptions([1,2,3,4].map(value=>[value,`${value}º bimestre`]),testFilters.bimester,'Todos')}</select></label><label>Etapa<select data-test-filter="stage">${filterOptions([['fundamental_ii','Ensino Fundamental Anos Finais'],['medio','Ensino Médio']],testFilters.stage,'Todas')}</select></label><label>Bloco<select data-test-filter="block">${filterOptions([1,2,3,4,5,6].map(value=>[value,`Bloco ${value}`]),testFilters.block,'Todos')}</select></label><label>Situação<select data-test-filter="status">${filterOptions(Object.entries(statusLabel),testFilters.status,'Todas')}</select></label></div><p class="cepi-workspace-hint">As turmas vinculadas são escolhidas no cadastro da prova. Na correção, aparecem somente essas turmas e os alunos ativos da turma selecionada.</p><div class="cepi-workspace-list">${visible.map(test => `<article class="cepi-workspace-item${blockCardClass(test)}"><h4>${esc(displayTitle(test.title))}</h4><p>${esc(kinds[test.kind] || test.kind)}${test.block_number?` · Bloco ${test.block_number}`:''} · ${test.bimester}º bimestre de ${test.academic_year} · ${esc(test.stage === 'medio' ? 'Ensino Médio' : 'Ensino Fundamental Anos Finais')} · ${testQuestions(test).length}/${test.question_count} questões · <strong>${esc(statusLabel[test.status]||test.status)}</strong></p><p>Turmas: ${esc(test.class_ids?.map(id=>{const cls=classes.find(item=>item.id===id);return cls?`${cls.name}${cls.archived_at?' (arquivada)':''}`:'Turma não encontrada';}).join(', ')||'Nenhuma')}</p><div class="cepi-workspace-actions">${actionButton(canEditQuestion(test)?'Ver e editar questões':'Conferir questões','questions',test.id)}${manager()&&test.status!=='draft'?actionButton('Imprimir prova do aluno','print',test.id):''}${manager()&&test.status!=='draft'?(window.CepiBlocks.enemModel(test)?'':actionButton('Imprimir cartões-resposta','print-cards',test.id))+actionButton('Gabarito oficial','print-key',test.id):''}${['ready','applied'].includes(test.status)&&assignedToTest(test)?actionButton('Corrigir cartões pelo celular','correct-cards',test.id)+actionButton('Registrar respostas manualmente','record-result',test.id):''}${canEditTest(test) ? actionButton('Editar dados da prova','edit-test',test.id) : ''}${manager()?actionButton('Escolher responsáveis','assign-teachers',test.id)+actionButton('Excluir prova','delete-test',test.id):''}</div><p class="cepi-test-step">${esc(nextStep(test))}</p></article>`).join('') || '<div class="cepi-empty">Nenhuma prova encontrada para estes filtros.</div>'}</div>`;
+    $('cepiWorkspaceContent').innerHTML = `<p class="cepi-workspace-hint">${manager()?'Cadastre, reutilize ou importe provas para esta escola. As pessoas selecionadas podem adicionar questões às provas em produção.':'Abra uma prova cadastrada pela coordenação para adicionar ou editar questões.'}</p><div class="cepi-test-filters" aria-label="Filtrar provas"><label>Buscar prova ou disciplina<input data-test-query type="search" value="${esc(testFilters.query)}" placeholder="Ex.: Arte, Bloco 4"></label><label>Ano letivo<select data-test-filter="year">${filterOptions(years,testFilters.year,'Todos')}</select></label><label>Bimestre<select data-test-filter="bimester">${filterOptions([1,2,3,4].map(value=>[value,`${value}º bimestre`]),testFilters.bimester,'Todos')}</select></label><label>Etapa<select data-test-filter="stage">${filterOptions([['fundamental_ii','Ensino Fundamental Anos Finais'],['medio','Ensino Médio']],testFilters.stage,'Todas')}</select></label><label>Bloco<select data-test-filter="block">${filterOptions([1,2,3,4,5,6].map(value=>[value,`Bloco ${value}`]),testFilters.block,'Todos')}</select></label><label>Situação<select data-test-filter="status">${filterOptions(Object.entries(statusLabel),testFilters.status,'Todas')}</select></label></div><p class="cepi-workspace-hint">As turmas vinculadas são escolhidas no cadastro da prova. Na correção, aparecem somente essas turmas e os alunos ativos da turma selecionada.</p><div class="cepi-workspace-list">${visible.map(test => `<article class="cepi-workspace-item${blockCardClass(test)}"><h4>${esc(displayTitle(test.title))}</h4><p>${esc(kinds[test.kind] || test.kind)}${test.block_number?` · Bloco ${test.block_number}`:''} · ${test.bimester}º bimestre de ${test.academic_year} · ${esc(test.stage === 'medio' ? 'Ensino Médio' : 'Ensino Fundamental Anos Finais')} · ${testQuestions(test).length}/${test.question_count} questões · <strong>${esc(statusLabel[test.status]||test.status)}</strong></p><p>Turmas: ${esc(test.class_ids?.map(id=>{const cls=classes.find(item=>item.id===id);return cls?`${cls.name}${cls.archived_at?' (arquivada)':''}`:'Turma não encontrada';}).join(', ')||'Nenhuma')}</p><div class="cepi-workspace-actions">${actionButton(canEditQuestion(test)?'Ver e editar questões':'Conferir questões','questions',test.id)}${manager()&&test.status!=='draft'?actionButton('Imprimir prova do aluno','print',test.id):''}${manager()&&test.status!=='draft'?(window.CepiBlocks.enemModel(test)?'':actionButton('Imprimir cartões-resposta','print-cards',test.id))+actionButton('Gabarito oficial','print-key',test.id):''}${['ready','applied'].includes(test.status)&&assignedToTest(test)?actionButton('Corrigir cartões pelo celular','correct-cards',test.id):''}${canEditTest(test) ? actionButton('Editar dados da prova','edit-test',test.id) : ''}${manager()?actionButton('Escolher responsáveis','assign-teachers',test.id)+actionButton('Excluir prova','delete-test',test.id):''}</div><p class="cepi-test-step">${esc(nextStep(test))}</p></article>`).join('') || '<div class="cepi-empty">Nenhuma prova encontrada para estes filtros.</div>'}</div>`;
     if(manager()){
       $('cepiWorkspaceContent').querySelector('.cepi-test-filters').insertAdjacentHTML('beforebegin','<section class="cepi-import-entry"><div><h4>Trazer uma prova de fora</h4><p>Use um arquivo Word, PDF com texto selecionável ou TXT.</p></div><button class="btn" type="button" id="cepiImportExam">＋ Importar prova</button></section>');
       $('cepiImportExam').onclick=importExamForm;
@@ -317,9 +327,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const deleted=tests.filter(test=>test.deleted_at && test.kind!=='bimestral');
       if(deleted.length)$('cepiWorkspaceContent').insertAdjacentHTML('beforeend',`<details class="cepi-workspace-item"><summary>Provas excluídas (${deleted.length})</summary><div class="cepi-workspace-list">${deleted.map(test=>`<article class="cepi-workspace-item"><h4>${esc(displayTitle(test.title))}</h4><p>Questões e correções preservadas · excluída em ${esc(new Date(test.deleted_at).toLocaleDateString('pt-BR'))}</p>${actionButton('Restaurar prova','restore-test',test.id)}</article>`).join('')}</div></details>`);
     }
+    $('cepiWorkspaceContent').querySelectorAll('.cepi-workspace-list > article').forEach((card,index)=>{
+      const test=visible[index];
+      if(!test)return;
+      if(manager())card.querySelector('.cepi-workspace-actions')?.insertAdjacentHTML('beforeend',actionButton('Configurar adaptação','adapt-setup',test.id));
+      if(canAdaptWrittenTest(test))card.querySelector('.cepi-workspace-actions')?.insertAdjacentHTML('beforeend',actionButton('Prova adaptada escrita','written-adaptation',test.id));
+    });
     $('cepiWorkspaceContent').querySelector('[data-test-query]').oninput=event=>{testFilters.query=event.target.value;const position=event.target.selectionStart;renderTests();const next=$('cepiWorkspaceContent').querySelector('[data-test-query]');next.focus();next.setSelectionRange(position,position);};
     $('cepiWorkspaceContent').querySelectorAll('[data-test-filter]').forEach(select=>select.onchange=()=>{testFilters[select.dataset.testFilter]=select.value;renderTests();});
-    bindActions({'questions':id => renderQuestions(id),'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
+    bindActions({'questions':id => renderQuestions(id),'adapt-setup':id=>adaptationSetupForm(tests.find(t=>t.id===id)),'written-adaptation':openWrittenAdaptation,'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
   }
   function showTeacherProofPicker() {
     if(!editor()||manager()||!ensureContext())return;
@@ -404,6 +420,37 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const selectedTeacherIds = form => [...form.querySelectorAll('[data-cepi-person-id][aria-pressed="true"]')].map(button=>button.dataset.cepiPersonId);
   const validTeacherSelection = ids => ids.length>=1 && new Set(ids).size===ids.length && ids.every(id=>groupTeachers.some(item=>item.user_id===id && ['teacher','coordinator','school_admin'].includes(item.role)));
+  const adaptationStudentsForClasses = classIds => students.filter(item=>item.enrollment_status==='active' && classIds.includes(item.class_id)).sort((a,b)=>{
+    const priority=item=>window.studentHasPositiveLaudo?.(item.has_report)?0:(window.decodeObservationValues?.(item.has_report)||[]).length?1:2;
+    return priority(a)-priority(b)||a.full_name.localeCompare(b.full_name,'pt-BR',{numeric:true,sensitivity:'base'});
+  });
+  function adaptationSetupFields(classIds,selectedStudents,selectedTeachers) {
+    const eligible=adaptationStudentsForClasses(classIds);
+    const people=groupTeachers.filter(item=>['teacher','coordinator','school_admin'].includes(item.role));
+    const picker=(kind,title,summary,items)=>`<div class="cepi-adapt-setup-group"><p>${title}</p><details class="cepi-person-picker" data-adapt-picker="${kind}"><summary>${summary}</summary><div class="cepi-person-picker-content"><input type="search" aria-label="Buscar ${kind==='students'?'aluno':'pessoa'} pelo nome" placeholder="Buscar pelo nome"><div class="cepi-person-options">${items}</div></div></details></div>`;
+    const studentOptions=eligible.map(item=>{const observations=window.decodeObservationValues?.(item.has_report)||[];return `<button type="button" data-cepi-adapt-option="${esc(item.id)}" data-adapt-kind="students" aria-pressed="${selectedStudents.has(item.id)?'true':'false'}"><span>${esc(item.full_name)}<small>${esc(labelClass(item.class_id))}${observations.length?` · ${esc(observations.join(', '))}`:' · Sem marcador'}</small></span><span aria-hidden="true" class="cepi-person-check">${selectedStudents.has(item.id)?'✓':''}</span></button>`;}).join('');
+    const teacherOptions=people.map(item=>`<button type="button" data-cepi-adapt-option="${esc(item.user_id)}" data-adapt-kind="teachers" aria-pressed="${selectedTeachers.has(item.user_id)?'true':'false'}"><span>${esc(item.full_name)}<small>${esc(({teacher:'Professor(a)',coordinator:'Coordenador(a)',school_admin:'Administrador(a)'})[item.role])}</small></span><span aria-hidden="true" class="cepi-person-check">${selectedTeachers.has(item.user_id)?'✓':''}</span></button>`).join('');
+    return `<fieldset class="cepi-test-people cepi-adapt-setup"><legend>Prova adaptada escrita</legend>${eligible.length?`${picker('students',`Alunos das turmas escolhidas · ${eligible.length} disponível(is)`,`Escolher alunos · ${eligible.filter(item=>selectedStudents.has(item.id)).length} selecionado(s)`,studentOptions)}${picker('teachers','Responsáveis pelas questões adaptadas',`Escolher pessoas · ${people.filter(item=>selectedTeachers.has(item.user_id)).length} selecionada(s)`,teacherOptions)}<small>Você pode selecionar qualquer aluno ativo destas turmas, com ou sem laudo ou outro marcador. Os alunos com observações aparecem primeiro. Escolha ao menos um responsável se marcar alunos.</small>`:'<p>Nenhum aluno ativo nas turmas selecionadas.</p>'}</fieldset>`;
+  }
+  const selectedAdaptationIds = (root,kind) => [...root.querySelectorAll(`[data-cepi-adapt-option][data-adapt-kind="${kind}"][aria-pressed="true"]`)].map(button=>button.dataset.cepiAdaptOption);
+  function bindAdaptationPicker(root,onToggle=()=>{}) {
+    root.addEventListener('click',event=>{
+      const option=event.target.closest('[data-cepi-adapt-option]');
+      if(!option||!root.contains(option))return;
+      const selected=option.getAttribute('aria-pressed')!=='true';
+      option.setAttribute('aria-pressed',String(selected));
+      option.querySelector('.cepi-person-check').textContent=selected?'✓':'';
+      const picker=option.closest('[data-adapt-picker]');
+      const count=picker.querySelectorAll('[data-cepi-adapt-option][aria-pressed="true"]').length;
+      picker.querySelector('summary').textContent=`Escolher ${picker.dataset.adaptPicker==='students'?'alunos':'pessoas'} · ${count} selecionad${picker.dataset.adaptPicker==='students'?'o':'a'}(s)`;
+      onToggle(option.dataset.adaptKind,option.dataset.cepiAdaptOption,selected);
+    });
+    root.addEventListener('input',event=>{
+      if(!event.target.matches('[data-adapt-picker] input[type="search"]'))return;
+      const query=event.target.value.trim().toLocaleLowerCase('pt-BR');
+      event.target.closest('[data-adapt-picker]').querySelectorAll('[data-cepi-adapt-option]').forEach(option=>{option.hidden=!option.textContent.toLocaleLowerCase('pt-BR').includes(query);});
+    });
+  }
   workspace.addEventListener('click', event=>{
     const option=event.target.closest('[data-cepi-person-id]');
     if(!option||!workspace.contains(option))return;
@@ -419,6 +466,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const query=event.target.value.trim().toLocaleLowerCase('pt-BR');
     event.target.closest('.cepi-person-picker').querySelectorAll('[data-cepi-person-id]').forEach(option=>{option.hidden=!option.textContent.toLocaleLowerCase('pt-BR').includes(query);});
   });
+  async function adaptationSetupForm(test) {
+    if(!test || !manager() || test.deleted_at || !ensureContext())return;
+    try{await loadClubTeachers();}catch(error){fail(error);return;}
+    if(!ensureContext())return;
+    setWorkspaceBack('Provas',renderTests);
+    $('cepiWorkspaceNew').classList.add('hidden');
+    const setup=adaptationSetup(test);
+    const classIds=(test.class_ids||[]).filter(id=>classes.some(item=>item.id===id&&!item.archived_at));
+    $('cepiWorkspaceContent').innerHTML=`<form id="cepiAdaptationSetupForm" class="cepi-workspace-form"><h4>Configurar prova adaptada · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Selecione os alunos que precisam da prova adaptada nas turmas desta prova, mesmo sem laudo ou marcador. A seleção não altera a prova principal.</p>${adaptationSetupFields(classIds,new Set(setup?.student_ids||[]),new Set(setup?.teacher_ids||[]))}<p id="cepiAdaptationSetupStatus" role="status"></p><div class="actions"><button type="button" class="btn secondary" id="cepiAdaptationSetupCancel">Cancelar</button><button type="submit" class="btn primary">Salvar configuração</button></div></form>`;
+    const form=$('cepiAdaptationSetupForm');
+    bindAdaptationPicker(form);
+    $('cepiAdaptationSetupCancel').onclick=renderTests;
+    form.onsubmit=async event=>{
+      event.preventDefault();if(!ensureContext())return;
+      const studentIds=selectedAdaptationIds(form,'students');
+      const teacherIds=selectedAdaptationIds(form,'teachers');
+      const status=$('cepiAdaptationSetupStatus');
+      if(studentIds.length&&!teacherIds.length){status.textContent='Escolha ao menos uma pessoa responsável pelas questões adaptadas.';return;}
+      const button=form.querySelector('[type="submit"]');button.disabled=true;status.textContent='Salvando configuração…';
+      const result=await db.from('cepi_test_adaptation_setup').upsert({school_id:schoolId,test_id:test.id,student_ids:studentIds,teacher_ids:teacherIds,updated_by:userId},{onConflict:'school_id,test_id'});
+      if(result.error){status.textContent=result.error.message||'Não foi possível salvar.';button.disabled=false;return;}
+      await load().then(()=>{renderTests();message('Configuração da prova adaptada salva.');}).catch(fail);
+    };
+  }
   async function testForm(test=null) {
     if (!manager()) return;
     if (test && !canEditTest(test)) return;
@@ -440,6 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <label>Etapa<select name="stage">${option('fundamental_ii','Ensino Fundamental Anos Finais',values.stage)}${option('medio','Ensino Médio',values.stage)}</select></label>
         <fieldset class="cepi-test-classes"><legend>Turmas que farão esta prova</legend><div id="cepiClassOptions" class="cepi-class-options"></div><small id="cepiClassHelp"></small></fieldset>
         ${testTeacherFields(values.assigned_teacher_ids || [])}
+        <div id="cepiAdaptationSetupFields"></div>
         <label>Ano letivo<input name="academic_year" type="number" min="2000" max="2100" required value="${values.academic_year}"></label>
         <label>Bimestre<select name="bimester">${[1,2,3,4].map(n=>option(n,`${n}º bimestre`,Number(values.bimester))).join('')}</select></label>
         <label>Data de aplicação (opcional)<input name="scheduled_on" type="date" value="${esc(values.scheduled_on || '')}"><small>Se informada, aparecerá na prova e no cartão-resposta.</small></label>
@@ -468,6 +540,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const blockField = $('cepiBlockField');
     const enemField = $('cepiEnemModelField');
     let selectedClassIds = new Set((values.class_ids || []).map(String));
+    let selectedAdaptStudentIds=new Set(adaptationSetup(test||{})?.student_ids||[]);
+    let selectedAdaptTeacherIds=new Set(adaptationSetup(test||{})?.teacher_ids||[]);
     let classSelectionGroups = [];
     let groupedClassSelection = false;
     const readClassSelection = () => {
@@ -484,6 +558,17 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       return [...selectedClassIds];
     };
+    function syncAdaptationFields() {
+      const classIds=readClassSelection();
+      const eligible=new Set(adaptationStudentsForClasses(classIds).map(item=>item.id));
+      selectedAdaptStudentIds=new Set([...selectedAdaptStudentIds].filter(id=>eligible.has(id)));
+      if(!eligible.size)selectedAdaptTeacherIds.clear();
+      $('cepiAdaptationSetupFields').innerHTML=adaptationSetupFields(classIds,selectedAdaptStudentIds,selectedAdaptTeacherIds);
+    }
+    bindAdaptationPicker($('cepiAdaptationSetupFields'),(kind,id,selected)=>{
+      const ids=kind==='students'?selectedAdaptStudentIds:selectedAdaptTeacherIds;
+      if(selected)ids.add(id);else ids.delete(id);
+    });
     const syncClasses = (preserveSelection = false) => {
       const kind = testFormElement.elements.kind.value;
       const isBlock = kind === 'bloco';
@@ -521,8 +606,10 @@ document.addEventListener('DOMContentLoaded', () => {
       $('cepiClassHelp').textContent = eligible.length
         ? isBlock ? 'Cada opção inclui todas as turmas daquele ano ou série.' : `${eligible.length} turma${eligible.length===1?'':'s'} da etapa. Desmarque as que não farão a prova.`
         : 'Confira se o nome da turma começa pelo ano ou série (ex.: 6A ou 1A).';
+      syncAdaptationFields();
     };
     syncClasses(true);
+    $('cepiClassOptions').addEventListener('change',()=>{readClassSelection();syncAdaptationFields();});
     const syncBlock = () => {
       const isBlock = testFormElement.elements.kind.value === 'bloco';
       const isEnem = testFormElement.elements.kind.value === 'enem';
@@ -578,6 +665,9 @@ document.addEventListener('DOMContentLoaded', () => {
       if(!classIds.length){showSaveStatus('Selecione ao menos uma turma ativa para a prova.');return;}
       const teacherIds=selectedTeacherIds(testFormElement);
       if(!validTeacherSelection(teacherIds)){showSaveStatus('Escolha ao menos uma pessoa responsável pelas questões.');return;}
+      const adaptedStudentIds=selectedAdaptationIds(testFormElement,'students');
+      const adaptedTeacherIds=selectedAdaptationIds(testFormElement,'teachers');
+      if(adaptedStudentIds.length && !adaptedTeacherIds.length){showSaveStatus('Escolha ao menos uma pessoa responsável pelas questões adaptadas.');return;}
       const chosenEnemModel=data.kind==='enem'?data.enem_model:'';
       const enemPlan=window.CepiBlocks.enemPlan(chosenEnemModel);
       if(data.kind==='enem'&&!enemPlan){showSaveStatus('Escolha Caderno 1, Caderno 2 ou Simuladão ENEM.');return;}
@@ -589,11 +679,15 @@ document.addEventListener('DOMContentLoaded', () => {
       if(test && enemPlan && questions.some(q=>q.test_id===test.id && window.CepiBlocks.subjectForNumber({...payload},q.number)!==q.subject)) {showSaveStatus('O modelo ENEM escolhido conflita com a disciplina de questões já cadastradas.');return;}
       saveButton.disabled = true;
       showSaveStatus('Salvando prova…', 'loading');
-      let saved = false;
+      let saved = false,setupFailure=null;
       try {
         const result = test ? await db.from('cepi_tests').update(payload).eq('school_id',schoolId).eq('id',test.id).select('id').single() : await db.from('cepi_tests').insert({...payload,created_by:userId}).select('id').single();
         if (result.error) throw result.error;
         saved = true;
+        if(adaptedStudentIds.length || adaptedTeacherIds.length || adaptationSetup(test||{})){
+          const setupResult=await db.from('cepi_test_adaptation_setup').upsert({school_id:schoolId,test_id:result.data.id,student_ids:adaptedStudentIds,teacher_ids:adaptedTeacherIds,updated_by:userId},{onConflict:'school_id,test_id'});
+          if(setupResult.error){setupFailure=setupResult.error;throw setupResult.error;}
+        }
         showSaveStatus('Prova salva. Atualizando a lista…', 'loading');
         if (!ensureContext()) throw new Error('A escola ativa mudou. Abra Meu CEPI novamente.');
         await load();
@@ -601,7 +695,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTests();
         message('Prova cadastrada. Os professores já podem adicionar questões.');
       } catch (error) {
-        showSaveStatus(saved ? 'A prova foi salva, mas a lista não atualizou. Feche e abra Provas novamente antes de tentar outro cadastro.' : error?.message || 'Não foi possível cadastrar a prova. Tente novamente.');
+        showSaveStatus(setupFailure ? `A prova foi salva, mas a configuração da adaptação falhou: ${setupFailure.message}. Reabra a prova para ajustar.` : saved ? 'A prova foi salva, mas a lista não atualizou. Feche e abra Provas novamente antes de tentar outro cadastro.' : error?.message || 'Não foi possível cadastrar a prova. Tente novamente.');
       } finally {
         saveButton.disabled = saved;
       }
@@ -993,6 +1087,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const rows = questions.filter(q => q.test_id === testId).sort((a,b)=>a.number-b.number);
     const misplaced=test.kind==='bloco'?rows.filter(q=>window.CepiBlocks.subjectForNumber(test,q.number)!==q.subject):[];
     $('cepiWorkspaceContent').innerHTML = `<div class="cepi-workspace-toolbar" id="cepiQuestionsToolbar">${canAddQuestion(test) ? actionButton('＋ Inserir questões','new-question',testId,true) + actionButton('Usar as questões do banco','import-question',testId) : ''}${manager()&&test.status!=='draft'?actionButton('Imprimir prova do aluno','print-student',testId,true):''}${manager()&&test.status!=='draft'?(window.CepiBlocks.enemModel(test)?'':actionButton('Imprimir cartões-resposta','print-cards',testId))+actionButton('Gabarito oficial','print-key',testId):''}${manager()&&(!examHeader?.school_name || !examHeader?.state_name) ? actionButton('Configurar cabeçalho','header',testId) : ''}${manager()?actionButton('Excluir prova','delete-test',testId):''}</div><h4>${esc(displayTitle(test.title))}</h4><p class="meta">${rows.length} de ${test.question_count} questões previstas · ${esc(test.answer_format)}</p>${manager()?`<p class="cepi-workspace-hint">Confira as questões enviadas pelos professores. O gabarito mostrado aqui é interno e não aparece na prova do aluno.${rows.length<test.question_count?` Faltam ${test.question_count-rows.length} questões para imprimir.`:''}</p>`:''}<div class="cepi-workspace-list cepi-workspace-questions">${rows.map(q=>`<article class="cepi-workspace-item cepi-question-card"><h4>Questão ${q.number} · ${esc(q.subject)}</h4>${rich().render(q.statement,schoolId)}${Object.entries(q.alternatives||{}).filter(([,value])=>value).map(([letter,value])=>`<p>${esc(letter)}) ${esc(value)}</p>`).join('')}<p>Gabarito interno: <strong>${esc(q.correct_answer)}</strong></p>${canEditQuestion(test)?actionButton('Editar questão','edit-question',q.id):''}${canAddQuestion(test)?actionButton('Retirar da prova','remove-question',q.id):''}</article>`).join('') || '<div class="cepi-empty">Nenhuma questão cadastrada.</div>'}</div>`;
+    if(canAdaptWrittenTest(test))$('cepiQuestionsToolbar').insertAdjacentHTML('beforeend',actionButton('Prova adaptada escrita','written-adaptation',test.id));
     if(misplaced.length){
       const warning=document.createElement('p');
       warning.className='cepi-workspace-hint';
@@ -1001,7 +1096,7 @@ document.addEventListener('DOMContentLoaded', () => {
       $('cepiWorkspaceContent').querySelector('.cepi-workspace-questions').before(warning);
     }
     rich().hydrate($('cepiWorkspaceContent'),db,schoolId).catch(fail);
-    bindActions({'new-question':()=>questionForm(test),'edit-question':id=>questionForm(test,questions.find(q=>q.id===id)),'import-question':()=>importQuestionForm(test),'print-student':()=>printTest(test.id),'print-cards':()=>answerSheetForm(test.id),'print-key':()=>printAnswerSheet(test.id,true),'header':()=>headerForm(true,test.id),'delete-test':()=>deleteTest(test.id),'remove-question':async id=>{if(!canAddQuestion(test)||!ensureContext())return;const result=await db.from('cepi_test_questions').delete().eq('school_id',schoolId).eq('test_id',test.id).eq('id',id).select('id');if(result.error)return fail(result.error);if(!result.data?.length)return message('Questão não encontrada ou exclusão não autorizada.');await load().then(()=>renderQuestions(test.id)).catch(fail);}});
+    bindActions({'new-question':()=>questionForm(test),'written-adaptation':openWrittenAdaptation,'edit-question':id=>questionForm(test,questions.find(q=>q.id===id)),'import-question':()=>importQuestionForm(test),'print-student':()=>printTest(test.id),'print-cards':()=>answerSheetForm(test.id),'print-key':()=>printAnswerSheet(test.id,true),'header':()=>headerForm(true,test.id),'delete-test':()=>deleteTest(test.id),'remove-question':async id=>{if(!canAddQuestion(test)||!ensureContext())return;const result=await db.from('cepi_test_questions').delete().eq('school_id',schoolId).eq('test_id',test.id).eq('id',id).select('id');if(result.error)return fail(result.error);if(!result.data?.length)return message('Questão não encontrada ou exclusão não autorizada.');await load().then(()=>renderQuestions(test.id)).catch(fail);}});
   }
   function questionForm(test,q=null,preferredSubject=null) {
     if (!canEditQuestion(test) || (!q && !canAddQuestion(test))) return;

@@ -7,6 +7,7 @@
     openSiapGrades: ['Extrair notas do SIAP', 'No Painel da turma, abra Extrair notas do SIAP. Na página autenticada do SIAP, selecione a turma, a disciplina e o bimestre. Capture os dados, confira a prévia e confirme a importação para os cards dos alunos. Disponível para professores com vínculo ativo na escola.'],
     openSiapAbsences: ['Extrair faltas do SIAP', 'No Painel da turma, abra Extrair faltas do SIAP. Capture a tela de notas da turma no SIAP, confira os nomes e as faltas na prévia e marque somente os alunos corretos antes de importar. Disponível para professores com vínculo ativo na escola.'],
     classExamAction: ['Provas da turma', 'Abra Provas da turma para criar provas mensais ou bimestrais. Escolha o tipo, a disciplina e as questões; revise antes de finalizar. Depois, você pode imprimir a prova e o gabarito.'],
+    classAdaptedExam: ['Provas adaptadas', 'Para preparar uma prova adaptada para um aluno desta turma, abra Meu CEPI > Provas. Na prova principal, use Configurar adaptação para escolher os alunos e os responsáveis. É possível selecionar qualquer aluno ativo das turmas da prova, mesmo sem laudo ou marcador. Depois, abra Prova adaptada escrita para lançar as questões e finalizar a versão para impressão.'],
     openAttendanceSettings: ['Configurar frequência', 'Defina os limites percentuais usados para classificar os alunos como frequentes, faltosos ou em busca ativa. Confira os valores antes de salvar para a escola.'],
     openSiapImportManager: ['Gerenciar capturas do SIAP', 'Consulte as importações da turma por disciplina e bimestre. Ao limpar uma captura, os dados importados saem dos cards e das etiquetas; confira a seleção antes de confirmar.'],
     classroomInstallAction: ['Instalar extensão de frequência', 'Use o link no Painel da turma para instalar ou atualizar a extensão de leitura de frequência. Depois, abra o SIAP e siga o fluxo de captura da turma.'],
@@ -15,6 +16,7 @@
     cepiTutoring: ['Tutoria', 'Abra Tutoria no Meu CEPI para consultar os tutores e seus alunos tutorandos. Se o seu perfil permite gerenciar, use as ações disponíveis para cadastrar tutores e distribuir alunos.'],
     cepiTutoringReport: ['Relatório', 'Abra Relatório no Meu CEPI, selecione os dados do atendimento e gere a ficha individual em PDF. Confira as informações antes de imprimir ou compartilhar.'],
     cepiProvas: ['Provas', 'Abra Provas no Meu CEPI para consultar ou preparar Provas de Bloco, Provas Bimestrais e Simulados. Escolha o tipo, a turma, a disciplina e o bimestre; revise os dados antes de salvar ou imprimir.'],
+    cepiAdaptedExam: ['Provas adaptadas', 'Em Meu CEPI > Provas, cadastre ou abra a prova principal e clique em Configurar adaptação. Selecione os alunos ativos das turmas escolhidas que precisam da adaptação, com ou sem laudo ou marcador, e os responsáveis pelas questões. Em Prova adaptada escrita, escolha o aluno da versão ou deixe o nome para preencher à mão na impressão. Lance uma questão por vez, escolha as linhas de resposta, mude de disciplina quando necessário e finalize para avisar que a prova está pronta para impressão. A versão impressa é nominal quando um aluno foi escolhido, traz ADAPTADA no cabeçalho e usa uma coluna.'],
     cepiCorrecao: ['Correção de provas', 'Abra Correção de provas no Meu CEPI, escolha a prova e confira a turma, os cartões e os resultados antes de confirmar a correção.'],
     cepiRanking: ['Ranking de médias', 'Abra Ranking de médias para comparar os resultados das provas por disciplina, turma e bimestre. Ajuste os filtros para consultar o recorte desejado.'],
     cepiBanco: ['Banco de questões', 'Abra Banco de questões para consultar as questões compartilhadas. Use os filtros para encontrar questões e, se autorizado, cadastre ou edite as questões usadas nas provas.'],
@@ -40,12 +42,13 @@
   };
   const panelTopics = [
     'classroomMapAction', 'viewPublishedClassroomMap', 'openSiapAbsences',
-    'openSiapGrades', 'openSiapImportManager', 'classExamAction',
+    'openSiapGrades', 'openSiapImportManager', 'classExamAction', 'classAdaptedExam',
     'openAttendanceSettings', 'classroomInstallAction'
   ];
   const cepiTopics = [
     ['cepiTutoring', '#openTutoring'], ['cepiTutoringReport', '#openTutoringReport'],
     ['cepiProvas', '[data-cepi-workspace="provas"]'],
+    ['cepiAdaptedExam', '[data-cepi-workspace="provas"]'],
     ['cepiCorrecao', '[data-cepi-workspace="correcao"]'],
     ['cepiRanking', '[data-cepi-workspace="ranking"]'],
     ['cepiBanco', '[data-cepi-workspace="banco"]'],

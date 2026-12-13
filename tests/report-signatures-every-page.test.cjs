@@ -8,12 +8,12 @@ const source = fs.readFileSync(path.join(__dirname,'../reports.js'),'utf8');
 const footerSource = source.slice(source.indexOf('  function applyFooters('),source.indexOf('  const slug ='));
 const footer = vm.runInNewContext(`${footerSource}\nglobalThis.applyFooters`,{A4_HEIGHT:297,A4_WIDTH:210,MARGIN_X:15,Intl});
 
-test('o título fica entre os logos e o bloco do aluno sobe com o cabeçalho', () => {
+test('o relatório geral usa o cabeçalho configurado da escola', () => {
   const calls = [];
   const headerSource = source.slice(source.indexOf('  function drawReportHeader('),source.indexOf('  function ensureSpace('));
   const header = vm.runInNewContext(`${headerSource}\nglobalThis.drawReportHeader`,{
     A4_WIDTH:210,MARGIN_X:15,
-    window:{CarometroPrintBranding:{drawPdf:(_doc,_branding,options) => calls.push({logo:options})}}
+    window:{CarometroPrintBranding:{drawPdfHeader:(_doc,_branding,options) => { calls.push({header:options}); return 48; }}}
   });
   const doc = {
     carometroReportBranding:{school_logo_data:'escola',state_logo_data:'estado'},
@@ -23,11 +23,11 @@ test('o título fica entre os logos e o bloco do aluno sobe com o cabeçalho', (
     splitTextToSize:value => [value]
   };
   const bodyTop = header(doc,'Escola Exemplo');
-  assert.equal(calls[0].logo.left,9);
-  assert.equal(calls[0].logo.right,15);
-  assert.equal(calls.find(call => call.text === 'Relatório individual do estudante').y,22);
-  assert.equal(calls.find(call => call.text?.[0] === 'Escola Exemplo').y,29);
-  assert.ok(bodyTop > calls.find(call => call.line).line);
+  assert.equal(calls[0].header.left,9);
+  assert.equal(calls[0].header.right,15);
+  assert.equal(calls[0].header.title,'Relatório individual do estudante');
+  assert.equal(calls[0].header.fallbackSchoolName,'Escola Exemplo');
+  assert.equal(bodyTop,48);
 });
 
 function pagesFor(signatures) {

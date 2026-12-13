@@ -37,7 +37,7 @@ export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Re
   }
   for (const [index,button] of buttons.entries()) if (button.type==='QUICK_REPLY') {
     components.push({type:'button',sub_type:'quick_reply',index:String(index),parameters:[{
-      type:'payload',payload:/atend/i.test(String(button.text||''))?'carometro_attendant':'carometro_menu'
+      type:'payload',payload:/atend|equipe|suporte/i.test(String(button.text||''))?'carometro_attendant':'carometro_menu'
     }]})
   }
   if (!dynamicIndexes.length && campaign.video_url && !buttons.some((b:any)=>b.type==='URL' && b.url===campaign.video_url)) {

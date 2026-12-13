@@ -11,14 +11,17 @@
     if (!db || !schoolId) return null;
     const read = async table => {
       try {
-        const { data, error } = await db.from(table).select('school_logo_data,state_logo_data').eq('school_id',schoolId).maybeSingle();
+        const { data, error } = await db.from(table).select('school_logo_data,state_logo_data,state_name,department_name,school_name').eq('school_id',schoolId).maybeSingle();
         return error ? null : data;
       } catch { return null; }
     };
     const [cepi, regular] = await Promise.all([read('cepi_exam_headers'), read('class_exam_headers')]);
     return {
       school_logo_data:image(cepi?.school_logo_data) || image(regular?.school_logo_data),
-      state_logo_data:image(cepi?.state_logo_data) || image(regular?.state_logo_data)
+      state_logo_data:image(cepi?.state_logo_data) || image(regular?.state_logo_data),
+      state_name:String(cepi?.state_name || regular?.state_name || '').trim(),
+      department_name:String(cepi?.department_name || regular?.department_name || '').trim(),
+      school_name:String(cepi?.school_name || regular?.school_name || '').trim()
     };
   }
 
@@ -40,5 +43,30 @@
       } catch { /* Um logo inválido não deve impedir a impressão do relatório. */ }
     }
   }
-  return Object.freeze({load,markup,drawPdf});
+  function drawPdfHeader(doc, branding, {pageWidth, left=15, right=15, fallbackSchoolName='', title, top=8, logoWidth=25, logoHeight=22}) {
+    drawPdf(doc,branding,{pageWidth,left,right,top,width:logoWidth,height:logoHeight});
+    const institution = [branding?.state_name,branding?.department_name].map(value => String(value || '').trim()).filter(Boolean);
+    const school = String(branding?.school_name || fallbackSchoolName || '').trim();
+    const center = pageWidth / 2;
+    let y = top + 3;
+    doc.setTextColor(50, 63, 84);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8);
+    for (const name of institution) {
+      const lines = doc.splitTextToSize(name,pageWidth - left - right - logoWidth * 2 - 8);
+      doc.text(lines,center,y,{align:'center'});
+      y += lines.length * 3.5;
+    }
+    doc.setFont('helvetica','bold'); doc.setFontSize(10);
+    const schoolLines = doc.splitTextToSize(school,pageWidth - left - right - logoWidth * 2 - 8);
+    if (school) doc.text(schoolLines,center,y,{align:'center'});
+    y = Math.max(top + logoHeight + 5,y + schoolLines.length * 4.2 + 4);
+    doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(20,32,58);
+    const titleLines = doc.splitTextToSize(title,pageWidth - left - right);
+    doc.text(titleLines,center,y,{align:'center'});
+    y += titleLines.length * 6 + 3;
+    doc.setDrawColor(228,231,236);
+    doc.line(left,y,pageWidth-right,y);
+    return y + 7;
+  }
+  return Object.freeze({load,markup,drawPdf,drawPdfHeader});
 });

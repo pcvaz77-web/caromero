@@ -12,8 +12,11 @@ async function start(options = {}) {
   const element = id => {
     if (!elements.has(id)) {
       const classes = new Set(['hidden']);
+      const listeners = new Map();
       elements.set(id, {
         textContent: '', value: '', checked: false, disabled: false, required: false,
+        addEventListener: (name, callback) => listeners.set(name, callback),
+        dispatch: name => listeners.get(name)?.(),
         classList: {
           add: value => classes.add(value),
           remove: value => classes.delete(value),
@@ -29,12 +32,22 @@ async function start(options = {}) {
     return elements.get(id);
   };
   const user = { id: 'user-1', email: 'professor@example.com', email_confirmed_at: options.confirmed === false ? null : '2026-10-28T00:00:00Z' };
-  const state = { hasPassword: false, hasName: false, accepted: false, redirected: null, updates: 0, preferenceAttempts: 0, otpAttempts: 0 };
+  const state = { hasPassword: Boolean(options.initialHasPassword), hasName: Boolean(options.initialHasName), statusReads: 0, accepted: false, redirected: null, updates: 0, preferenceAttempts: 0, preferenceRecord: null, otpAttempts: 0, welcomeAttempts: 0 };
   const db = {
+    functions: { invoke: async name => {
+      if (name !== 'platform-whatsapp-welcome') throw new Error('Função inesperada');
+      state.welcomeAttempts++;
+      if (options.welcomeFails) throw new Error('provedor indisponível');
+      return { data:{ok:true}, error:null };
+    } },
     rpc: async name => {
       if (name === 'get_invitation_preview_v2') return { data: [{ status: 'pending', school_name: 'Escola', role: 'teacher', masked_email: 'p***@example.com' }] };
       if (name === 'invitation_email_matches') return { data: true };
-      if (name === 'current_user_onboarding_status') return { data: [{ has_password: state.hasPassword, has_name: state.hasName }] };
+      if (name === 'current_user_onboarding_status') {
+        state.statusReads++;
+        if (options.statusFailsAfterFirst && state.statusReads > 1) return { data: null, error: new Error('falha temporária de rede') };
+        return { data: [{ has_password: state.hasPassword, has_name: state.hasName }] };
+      }
       if (name === 'mark_current_user_password_set') { state.hasPassword = true; return { error: null }; }
       if (name === 'accept_school_invitation') { state.accepted = true; return { error: null }; }
       throw new Error(`RPC inesperada: ${name}`);
@@ -54,10 +67,11 @@ async function start(options = {}) {
         return { error: null };
       }
     },
-    from: table => ({ upsert: async () => {
+    from: table => ({ upsert: async record => {
       if (table === 'profiles') state.hasName = true;
       if (table === 'platform_communication_preferences') {
         state.preferenceAttempts++;
+        state.preferenceRecord = record;
         return { error: options.preferencesFail ? new Error('falha nas preferências') : null };
       }
       return { error: null };
@@ -72,7 +86,7 @@ async function start(options = {}) {
     localStorage: { setItem() {} },
     sessionStorage: { removeItem() {} },
     location: { href: 'https://sistemacarometro.com.br/accept-invite.html', replace: value => { state.redirected = value; } },
-    URL, setTimeout: callback => callback()
+    URL, AbortController, clearTimeout() {}, setTimeout: callback => callback()
   };
   vm.runInNewContext(source, context, { filename: 'accept-invite.js' });
   await new Promise(resolve => setImmediate(resolve));
@@ -83,6 +97,10 @@ function fillForm(element) {
   element('onboardingName').value = 'Maria Silva';
   element('onboardingPassword').value = 'senha-ficticia-123';
   element('onboardingPasswordConfirm').value = 'senha-ficticia-123';
+  element('onboardingWhatsApp').value = '(61) 99999-9999';
+  element('onboardingWhatsApp').dispatch('input');
+  element('onboardingUpdates').checked = true;
+  element('onboardingUpdates').dispatch('change');
 }
 
 test('conta confirmada salva nome e senha, aceita o convite e entra na escola', async () => {
@@ -90,9 +108,31 @@ test('conta confirmada salva nome e senha, aceita o convite e entra na escola', 
   fillForm(element);
   await element('onboardingForm').onsubmit({ preventDefault() {} });
   assert.equal(state.updates, 1);
+  assert.equal(state.welcomeAttempts, 1);
   assert.equal(state.accepted, true);
+  assert.equal(state.preferenceRecord.whatsapp_e164, '+5561999999999');
+  assert.equal(state.preferenceRecord.email_updates, true);
+  assert.equal(state.preferenceRecord.whatsapp_updates, true);
   assert.equal(state.redirected, 'https://sistemacarometro.com.br/');
   assert.equal(element('success').classList.contains('hidden'), false);
+});
+
+test('falha de leitura após abrir o formulário não bloqueia o cadastro', async () => {
+  const { element, state } = await start({ statusFailsAfterFirst: true });
+  fillForm(element);
+  await element('onboardingForm').onsubmit({ preventDefault() {} });
+  assert.equal(state.statusReads, 1);
+  assert.equal(state.accepted, true);
+  assert.equal(state.redirected, 'https://sistemacarometro.com.br/');
+});
+
+test('falha nas boas-vindas não impede a entrada na escola', async () => {
+  const {element,state}=await start({welcomeFails:true});
+  fillForm(element);
+  await element('onboardingForm').onsubmit({preventDefault(){}});
+  assert.equal(state.welcomeAttempts,1);
+  assert.equal(state.accepted,true);
+  assert.equal(state.redirected,'https://sistemacarometro.com.br/');
 });
 
 test('sessão com e-mail não confirmado não libera o formulário de nome e senha', async () => {
@@ -120,14 +160,29 @@ test('falha inesperada ao salvar conta mostra erro e libera nova tentativa', asy
   assert.equal(element('onboardingSubmit').disabled, false);
 });
 
-test('preferências opcionais com erro não bloqueiam a entrada na escola', async () => {
+test('WhatsApp ausente ou aceite desmarcado mantém o botão bloqueado', async () => {
+  const { element, state } = await start();
+  assert.equal(element('onboardingSubmit').disabled, true);
+  element('onboardingWhatsApp').value = '(61) 99999-9999';
+  element('onboardingWhatsApp').dispatch('input');
+  assert.equal(element('onboardingSubmit').disabled, true);
+  element('onboardingUpdates').checked = true;
+  element('onboardingUpdates').dispatch('change');
+  assert.equal(element('onboardingSubmit').disabled, false);
+  element('onboardingWhatsApp').value = '(61) 123';
+  element('onboardingWhatsApp').dispatch('input');
+  assert.equal(element('onboardingSubmit').disabled, true);
+  await element('onboardingForm').onsubmit({ preventDefault() {} });
+  assert.equal(state.accepted, false);
+});
+
+test('falha ao salvar WhatsApp e autorização não aceita o convite', async () => {
   const { element, state } = await start({ preferencesFail: true });
   fillForm(element);
-  element('onboardingEmailUpdates').checked = true;
   await element('onboardingForm').onsubmit({ preventDefault() {} });
   assert.equal(state.preferenceAttempts, 1);
-  assert.equal(state.accepted, true);
-  assert.match(element('success').textContent, /preferências de comunicação não foram salvas/);
+  assert.equal(state.accepted, false);
+  assert.match(element('sessionError').textContent, /Não foi possível salvar o WhatsApp/);
 });
 
 test('estado incompleto após salvar mostra o motivo em vez de parar silenciosamente', async () => {
@@ -140,9 +195,7 @@ test('estado incompleto após salvar mostra o motivo em vez de parar silenciosam
 });
 
 test('estado já concluído ao enviar o formulário aceita o convite', async () => {
-  const { element, state } = await start();
-  state.hasPassword = true;
-  state.hasName = true;
+  const { element, state } = await start({ initialHasPassword: true, initialHasName: true });
   await element('onboardingForm').onsubmit({ preventDefault() {} });
   assert.equal(state.accepted, true);
   assert.equal(state.updates, 0);

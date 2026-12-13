@@ -21,8 +21,10 @@ function normalizeWhatsApp(value) {
   const raw = String(value || '').trim();
   if (!raw) return null;
   const digits = raw.replace(/\D/g, '');
-  const full = (digits.length === 10 || digits.length === 11) ? '55' + digits : digits;
-  return /^\+?[1-9][0-9]{7,14}$/.test('+' + full) ? '+' + full : null;
+  const national = digits.startsWith('55') && (digits.length === 12 || digits.length === 13)
+    ? digits.slice(2) : digits;
+  return /^[1-9]\d{1}[2-9]\d{7,8}$/.test(national) && [10, 11].includes(national.length)
+    ? '+55' + national : null;
 }
 
 function showError(id, message) {
@@ -37,9 +39,17 @@ function clearErrors() {
   });
 }
 
+let onboardingBusy = false;
+let currentOnboardingState = 'unknown';
+function syncOnboardingSubmit() {
+  $('onboardingSubmit').disabled = onboardingBusy ||
+    !normalizeWhatsApp($('onboardingWhatsApp').value) || !$('onboardingUpdates').checked;
+}
 function busy(value) {
+  onboardingBusy = value;
   ['emailContinueBtn', 'loginSubmit', 'continueBtn', 'switchBtn', 'forgotBtn', 'onboardingSubmit', 'retryStatusBtn']
     .forEach(id => { $(id).disabled = value; });
+  syncOnboardingSubmit();
 }
 
 function roleLabel(role) {
@@ -51,10 +61,11 @@ function roleLabel(role) {
 
 async function loadOnboardingStatus() {
   const { data, error } = await db.rpc('current_user_onboarding_status');
-  if (error || !Array.isArray(data) || !data[0]
-      || typeof data[0].has_password !== 'boolean'
-      || typeof data[0].has_name !== 'boolean') return 'unknown';
-  const { has_password, has_name } = data[0];
+  if (error) { console.warn('Falha ao consultar cadastro', error); return 'unknown'; }
+  const status = Array.isArray(data) ? data[0] : data;
+  if (!status || typeof status.has_password !== 'boolean'
+      || typeof status.has_name !== 'boolean') return 'unknown';
+  const { has_password, has_name } = status;
   if (!has_password && !has_name) return 'needs_both';
   if (!has_password && has_name) return 'needs_password';
   if (has_password && !has_name) return 'needs_name';
@@ -62,6 +73,7 @@ async function loadOnboardingStatus() {
 }
 
 function renderOnboarding(state) {
+  currentOnboardingState = state;
   $('sessionStatusError').classList.toggle('hidden', state !== 'unknown');
   $('onboardingForm').classList.toggle('hidden', state === 'unknown' || state === 'ready');
   $('continueBtn').classList.toggle('hidden', state !== 'ready');
@@ -76,6 +88,7 @@ function renderOnboarding(state) {
   if (state === 'needs_both') $('onboardingNote').textContent = 'Complete seu cadastro abaixo: informe seu nome e defina sua senha.';
   else if (state === 'needs_password') $('onboardingNote').textContent = 'Antes de continuar, defina a senha desta conta.';
   else if (state === 'needs_name') $('onboardingNote').textContent = 'Antes de continuar, confirme seu nome completo.';
+  syncOnboardingSubmit();
 }
 
 async function refreshOnboarding() {
@@ -148,6 +161,13 @@ async function acceptInvitation() {
         : error.message);
       return;
     }
+    // A conta já foi criada. Falhas no provedor de mensagens não bloqueiam o acesso.
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try { await db.functions.invoke('platform-whatsapp-welcome', {body:{},signal:controller.signal}); }
+      finally { clearTimeout(timeout); }
+    } catch (welcomeError) { console.warn('Boas-vindas pendentes', welcomeError); }
     try { sessionStorage.removeItem('carometroInviteToken'); } catch {}
     $('sessionBox').classList.add('hidden');
     $('authBox').classList.add('hidden');
@@ -301,13 +321,18 @@ $('retryStatusBtn').onclick = async () => {
   finally { busy(false); }
 };
 
+$('onboardingWhatsApp').addEventListener('input', syncOnboardingSubmit);
+$('onboardingUpdates').addEventListener('change', syncOnboardingSubmit);
+syncOnboardingSubmit();
+
 $('onboardingForm').onsubmit = async event => {
   event.preventDefault(); clearErrors(); busy(true);
   try {
-    const state = await loadOnboardingStatus();
-    renderOnboarding(state);
+    // O estado já foi confirmado ao abrir o formulário. Reconsultá-lo aqui
+    // fazia uma falha temporária de rede esconder o formulário e perder a tentativa.
+    const state = currentOnboardingState;
     if (state === 'unknown') { showError('sessionError', 'Não foi possível confirmar o estado da sua conta. Tente novamente.'); return; }
-    if (state === 'ready') { await acceptInvitationIfReady(); return; }
+    if (state === 'ready') { await acceptInvitation(); return; }
     const needsName = state === 'needs_both' || state === 'needs_name';
     const needsPassword = state === 'needs_both' || state === 'needs_password';
     const name = $('onboardingName').value.trim();
@@ -320,15 +345,20 @@ $('onboardingForm').onsubmit = async event => {
     }
     const phoneInput = $('onboardingWhatsApp').value.trim();
     const phone = normalizeWhatsApp(phoneInput);
-    const emailUpdates = $('onboardingEmailUpdates').checked;
-    const whatsappUpdates = $('onboardingWhatsAppUpdates').checked;
-    if (phoneInput && !phone) { showError('sessionError', 'Informe um WhatsApp válido com DDD.'); return; }
-    if (whatsappUpdates && !phone) { showError('sessionError', 'Informe seu WhatsApp para receber novidades por esse canal.'); return; }
+    if (!phone) { showError('sessionError', 'Informe um WhatsApp válido com DDD.'); return; }
+    if (!$('onboardingUpdates').checked) { showError('sessionError', 'Autorize o recebimento de novidades para concluir o cadastro.'); return; }
     const { data: authData, error: sessionError } = await db.auth.getUser();
     const user = authData?.user;
     if (sessionError || !user) { showError('sessionError', 'Sua sessão expirou. Abra novamente o link mais recente do convite.'); return; }
     if (!user.email_confirmed_at) { showError('sessionError', 'Confirme seu e-mail pelo link mais recente antes de concluir o cadastro.'); return; }
     if (!await emailMatchesInvitation(user.email)) { showError('sessionError', 'Esta conta não corresponde ao e-mail convidado.'); return; }
+    const { error: preferencesError } = await db.from('platform_communication_preferences').upsert({
+      user_id: user.id,
+      whatsapp_e164: phone,
+      email_updates: true,
+      whatsapp_updates: true
+    }, { onConflict: 'user_id' });
+    if (preferencesError) { showError('sessionError', 'Não foi possível salvar o WhatsApp e a autorização. Tente novamente.'); return; }
     const update = {};
     if (needsPassword) update.password = $('onboardingPassword').value;
     if (needsName) update.data = { full_name: name };
@@ -336,29 +366,16 @@ $('onboardingForm').onsubmit = async event => {
     if (authError) { showError('sessionError', authError.message); return; }
     if (needsPassword) {
       const { error: markError } = await db.rpc('mark_current_user_password_set');
-      if (markError) { showError('sessionError', 'Não foi possível confirmar sua senha agora. Tente novamente.'); await refreshOnboarding(); return; }
+      if (markError) { showError('sessionError', 'Não foi possível confirmar sua senha agora. Tente novamente.'); return; }
     }
     if (needsName) {
       const { error: profileError } = await db.from('profiles')
         .upsert({ id: user.id, full_name: name, email: user.email }, { onConflict: 'id' });
-      if (profileError) { showError('sessionError', 'Não foi possível salvar seu nome. Tente novamente.'); await refreshOnboarding(); return; }
+      if (profileError) { showError('sessionError', 'Não foi possível salvar seu nome. Tente novamente.'); return; }
     }
-    let preferencesFailed = false;
-    if (phone || emailUpdates || whatsappUpdates) {
-      try {
-        const { error: preferencesError } = await db.from('platform_communication_preferences').upsert({
-          user_id: user.id,
-          whatsapp_e164: phone,
-          email_updates: emailUpdates,
-          whatsapp_updates: whatsappUpdates
-        }, { onConflict: 'user_id' });
-        preferencesFailed = Boolean(preferencesError);
-      } catch { preferencesFailed = true; }
-    }
-    await acceptInvitationIfReady();
-    if (preferencesFailed && !$('success').classList.contains('hidden')) {
-      $('success').textContent = 'Convite aceito! Suas preferências de comunicação não foram salvas; você pode ajustá-las depois de entrar. Redirecionando…';
-    }
+    // Cada gravação obrigatória retornou sucesso; uma leitura redundante neste
+    // instante não pode impedir o aceite nem limpar os campos preenchidos.
+    await acceptInvitation();
   } catch {
     showError('sessionError', 'Não foi possível concluir o cadastro agora. Confira sua conexão e tente novamente. Os dados que já tiverem sido salvos serão preservados.');
   } finally { busy(false); }

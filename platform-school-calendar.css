@@ -1,0 +1,17 @@
+.platform-page[data-platform-section="calendar"] .platform-panel-body { display:grid;gap:14px; }
+.platform-page[data-platform-section="calendar"] label { color:#25375c;font-weight:800; }
+#platformCalendarFile { width:100%;padding:12px;border:1px solid #cfd9e9;border-radius:11px;background:#fff; }
+.platform-calendar-import-notice { margin:0;padding:12px 14px;border:1px solid #d8e5f6;border-radius:10px;background:#f2f7fe;color:#435b7d;line-height:1.5; }
+#platformCalendarCurrent { margin:0;color:#315b96;font-weight:750; }
+.platform-calendar-preview { padding:14px;border:1px solid #dbe4f1;border-radius:11px;background:#fff;line-height:1.45; }
+.platform-calendar-preview:empty { display:none; }
+.platform-calendar-preview h4 { margin:0 0 7px;color:#18345e;font-size:17px; }
+.platform-calendar-preview p { margin:5px 0 10px; }
+.platform-calendar-months { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px; }
+.platform-calendar-months span { padding:8px;border-radius:8px;background:#eef4fc;text-align:center; }
+.platform-calendar-legends { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px; }
+.platform-calendar-legends>div { display:flex;align-items:center;gap:8px;min-width:0; }
+.platform-calendar-legends i { flex:none;width:16px;height:16px;border:1px solid #a9b7c9;border-radius:4px; }
+.platform-calendar-warning { color:#934a13;font-weight:700; }
+#platformCalendarPublish { justify-self:start; }
+@media(max-width:700px) { .platform-calendar-months { grid-template-columns:repeat(3,minmax(0,1fr)); }.platform-calendar-legends { grid-template-columns:1fr; }#platformCalendarPublish { width:100%; } }
