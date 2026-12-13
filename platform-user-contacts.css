@@ -93,6 +93,39 @@
 #platformCampaignRoot #platformMetaUploadCover{border:0;background:linear-gradient(120deg,#285fca,#7138db);color:#fff;box-shadow:0 5px 12px #2a4c8f35}
 #platformCampaignRoot #platformMetaPanel{border-color:#bfead2;background:#f9fffb}
 #platformCampaignRoot #platformMetaPanel>.platform-panel-head{background:#e7f9ef}
+#platformCampaignRoot #platformMetaPanel{overflow:visible;background:#fff}
+#platformCampaignRoot #platformMetaPanel>.platform-panel-head{display:flex;align-items:center;gap:13px;padding:19px 21px;border-bottom:1px solid #ccebd9;border-radius:17px 17px 0 0;background:linear-gradient(110deg,#e8faef,#f5fffa)}
+#platformCampaignRoot #platformMetaPanel>.platform-panel-head h4{margin:0;color:#174232}
+#platformCampaignRoot #platformMetaPanel>.platform-panel-head p{margin:3px 0 0;color:#526a5f;font-size:12px}
+#platformCampaignRoot .platform-meta-head-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:#159568;color:#fff;font-size:20px;box-shadow:0 5px 14px #15956835}
+#platformCampaignRoot #platformMetaPanel>.platform-campaign-form{display:grid;gap:16px;padding:20px;background:linear-gradient(#fff,#f7fcf9)}
+#platformCampaignRoot .platform-meta-intro{display:grid;gap:3px}
+#platformCampaignRoot .platform-meta-intro strong{color:#1a3d30;font-size:14px}
+#platformCampaignRoot .platform-meta-intro span{color:#597468;font-size:12px;line-height:1.45}
+#platformCampaignRoot .platform-meta-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#platformCampaignRoot .platform-meta-mode{display:flex;align-items:flex-start;gap:10px;min-width:0;margin:0;padding:14px;border:1px solid #d6e7dd;border-radius:13px;background:#fff;box-shadow:0 3px 10px #153d2910;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
+#platformCampaignRoot .platform-meta-mode:has(input:checked){border-color:#159568;background:#f1fcf5;box-shadow:0 0 0 2px #c7f1d7}
+#platformCampaignRoot .platform-meta-mode:focus-within{outline:2px solid #2876d5;outline-offset:2px}
+#platformCampaignRoot .platform-meta-mode input[type=radio]{flex:none;width:18px;height:18px;min-height:18px;margin:2px 0 0;accent-color:#148c61}
+#platformCampaignRoot .platform-meta-mode span{display:grid;gap:4px;min-width:0}
+#platformCampaignRoot .platform-meta-mode strong{color:#1c4132;font-size:13px;line-height:1.3}
+#platformCampaignRoot .platform-meta-mode small{color:#5c7467;font-size:11px;line-height:1.45}
+#platformCampaignRoot .platform-meta-template-field{display:grid;gap:7px;margin:0}
+#platformCampaignRoot .platform-meta-template-field label{color:#234939;font-size:12px;font-weight:750}
+#platformCampaignRoot .platform-meta-template-field select{width:100%;min-height:44px;padding:9px 12px;border:1px solid #a9d6ba;border-radius:10px;background:#fff;color:#1f4232;font:inherit}
+#platformCampaignRoot .platform-meta-template-field small{color:#668073;font-size:11px}
+#platformCampaignRoot #platformMetaTemplatePreview{display:grid;gap:9px;padding:16px;border:1px solid #d5e8dc;border-radius:14px;background:#f4faf6;color:#233f31;overflow-wrap:anywhere}
+#platformCampaignRoot #platformMetaTemplatePreview p{margin:0;line-height:1.5}
+#platformCampaignRoot .platform-meta-preview-label{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#16855e}
+#platformCampaignRoot .platform-meta-message{padding:14px;border:1px solid #d5e4d8;border-radius:12px 12px 12px 3px;background:#fff;box-shadow:0 3px 10px #183a2312;color:#263c2d}
+#platformCampaignRoot .platform-meta-preview-help{font-size:11px;color:#60776a}
+#platformCampaignRoot .platform-meta-audience{margin:0;padding:10px 12px;border-radius:10px;background:#eaf7ee;color:#2e684b;font-size:12px;line-height:1.45}
+#platformCampaignRoot .platform-meta-actions{display:flex;gap:9px;flex-wrap:wrap;padding:0}
+#platformCampaignRoot .platform-meta-actions .btn{min-height:42px}
+#platformCampaignRoot #platformMetaSend{border:0;background:linear-gradient(120deg,#138e60,#1cba7b);color:#fff;box-shadow:0 6px 14px #158f6240}
+#platformCampaignRoot .platform-meta-pricing{font-size:11px;color:#397259}
+#platformCampaignRoot #platformMetaStatus{margin:0;font-size:12px;line-height:1.45}
+@media(max-width:680px){#platformCampaignRoot .platform-meta-modes{grid-template-columns:1fr}#platformCampaignRoot #platformMetaPanel>.platform-campaign-form{padding:15px}#platformCampaignRoot .platform-meta-actions .btn{flex:1 1 160px}}
 #platformCampaignRoot .platform-campaign-preview div{background:linear-gradient(135deg,#f5f8ff,#e9f0ff);border:1px solid #d9e5fa}
 #platformCampaignRoot .platform-campaign-preview strong{color:#264f9f}
 #platformCampaignRoot .platform-message-preview{overflow:hidden;border:1px solid #e1e8f3}

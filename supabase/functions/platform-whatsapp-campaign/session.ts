@@ -12,7 +12,10 @@ export function recentSessionRecipients<T extends {phone:string}>(recipients:T[]
 }
 
 export function sessionContent(campaign:Campaign) {
-  const text=campaign.message_body.trim()
+  const link=campaign.video_url?.trim() || ''
+  if (link && !/^https:\/\/\S+$/.test(link)) throw new Error('invalid_link')
+  const body=campaign.message_body.trim()
+  const text=link && !body.includes(link) ? `${body}\n\nLink: ${link}` : body
   if (text.length<10 || text.length>(campaign.cover_url?1000:3000))
     throw new Error('session_message_length')
   if (campaign.cover_url && !/^https:\/\//.test(campaign.cover_url))

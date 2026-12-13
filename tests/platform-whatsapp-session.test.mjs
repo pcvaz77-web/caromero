@@ -30,6 +30,16 @@ test('texto livre preserva a mensagem digitada sem frase de modelo',()=>{
   assert.deepEqual(JSON.parse(form.get('message')),{type:'text',text:campaign.message_body});
 });
 
+test('texto livre inclui link opcional sem duplicá-lo',()=>{
+  const link='https://youtu.be/2bA3mbJd5Ko';
+  assert.equal(sessionContent({...campaign,video_url:link}).text,
+    `${campaign.message_body}\n\nLink: ${link}`);
+  assert.equal(sessionContent({...campaign,message_body:`Veja ${link}`,video_url:link}).text,
+    `Veja ${link}`);
+  assert.throws(()=>sessionContent({...campaign,video_url:'http://inseguro.example'}),
+    /invalid_link/);
+});
+
 test('capa de lembrete acompanha o texto em uma mensagem de imagem',()=>{
   const withCover={...campaign,cover_url:'https://sistemacarometro.com.br/carometro-lembrete.png'};
   assert.deepEqual(sessionMessage(withCover,'5561996812514').image,{

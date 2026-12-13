@@ -23,7 +23,13 @@
     carometro_lembretes:'Lembretes · link livre',
     carometro_novidades:'Novidades antigo · botão com domínio fixo'
   };
+  const campaignTemplateNames = new Set(Object.keys(templateLabels));
   const fieldValue = name => form()?.elements[name]?.value?.trim() || '';
+  const composedMessage = () => {
+    const body=fieldValue('message_body');
+    const link=fieldValue('video_url');
+    return link && !body.includes(link) ? `${body}\n\nLink: ${link}` : body;
+  };
   const mode = () => document.querySelector('[name="platformWhatsAppMode"]:checked')?.value || 'session';
   const buttonLinks = () => Object.fromEntries([...document.querySelectorAll('[data-meta-button-url]')]
     .map(input=>[input.dataset.metaButtonUrl,input.value.trim()]).filter(([,value])=>value));
@@ -45,6 +51,7 @@
     return ({image_required:'Este modelo precisa de uma imagem.',
       link_does_not_match_template:'O link precisa abrir o domínio aprovado no botão deste modelo.',
       message_too_long_for_whatsapp:'Reduza a mensagem ou o link: juntos, eles podem ter até 500 caracteres.',
+      invalid_link:'Informe um link HTTPS válido.',
       session_message_length:'O texto livre aceita até 3.000 caracteres, ou 1.000 com imagem.',
       sessions_lookup_failed:'Não foi possível conferir as conversas recentes.',
       campaign_already_sent_to_whatsapp:'Esta campanha já foi enviada pelo WhatsApp. Crie outra mensagem.',
@@ -61,11 +68,10 @@
     byId('platformMetaTemplateField').style.display=session?'none':'';
     if (session) {
       const cover=fieldValue('cover_url');
-      byId('platformMetaTemplatePreview').innerHTML=`<strong>Texto livre · conversas recentes</strong>
+      byId('platformMetaTemplatePreview').innerHTML=`<span class="platform-meta-preview-label">Prévia do WhatsApp · texto livre</span>
         ${cover?`<img src="${attrSafe(cover)}" alt="Capa da mensagem" style="max-width:100%;max-height:240px;object-fit:contain">`:''}
-        <p style="white-space:pre-wrap">${safe(fieldValue('message_body')||'[sua mensagem]')}</p>
-        <p>Este é o texto enviado. Somente contatos que falaram com este WhatsApp recentemente poderão recebê-lo. Se quiser enviar um link, escreva-o na mensagem.</p>
-        ${fieldValue('video_url')?'<p>O link do campo separado não entra no texto livre. Cole esse link na mensagem se quiser enviá-lo.</p>':''}`;
+        <p class="platform-meta-message" style="white-space:pre-wrap">${safe(composedMessage()||'[sua mensagem]')}</p>
+        <p class="platform-meta-preview-help">Somente contatos que falaram com este WhatsApp recentemente poderão receber.</p>`;
       return;
     }
     const template=currentTemplate();
@@ -90,17 +96,19 @@
         b.type==='URL'?`<small style="display:block">${safe(b.url)}</small>`:''}</li>`;
     }).join('');
     const body=template.body.split(/\s*\|\s*\[/)[0];
-    box.innerHTML=`<strong>${safe(template.category)} · ${safe(template.language)}</strong>
-      <p style="white-space:pre-wrap">${safe(body.replaceAll('{{1}}',message||'[sua mensagem]'))}</p>
-      <p>O texto acima inclui as frases fixas do modelo aprovado. Os botões aparecem separadamente abaixo.</p>
-      ${template.imageRequired?`<p>${['carometro_novidades','carometro_novidades_livres','carometro_comunicados','carometro_lembretes'].includes(template.name)
-        ? 'Sem imagem escolhida, usaremos o ícone do Carômetro.'
-        : 'Este modelo exige uma imagem de capa HTTPS.'}</p>`:''}
+    const defaultCover=['carometro_novidades','carometro_novidades_livres','carometro_comunicados','carometro_lembretes'].includes(template.name)
+      ?'https://sistemacarometro.com.br/carometro-icon-512.png':'';
+    const cover=template.imageRequired?(fieldValue('cover_url')||defaultCover):'';
+    box.innerHTML=`<span class="platform-meta-preview-label">Prévia do WhatsApp · ${safe(templateLabels[template.name]||template.name)}</span>
+      ${cover?`<img src="${attrSafe(cover)}" alt="Capa da mensagem" style="max-width:100%;max-height:240px;object-fit:contain">`:''}
+      <p class="platform-meta-message" style="white-space:pre-wrap">${safe(body.replaceAll('{{1}}',message||'[sua mensagem]'))}</p>
+      <p class="platform-meta-preview-help">${buttons.length?'Os botões deste modelo aparecem abaixo.':'O link do campo opcional será incluído no texto; não há botão com endereço fixo.'}</p>
+      ${template.imageRequired&&!fieldValue('cover_url')?`<p>${defaultCover?'Sem capa escolhida, usaremos o ícone do Carômetro.':'Este modelo exige uma imagem de capa HTTPS.'}</p>`:''}
       ${external
         ? `<p>O link do campo separado aparecerá no texto.${template.name==='carometro_novidades'?' O botão “Ver novidade” abrirá a página inicial do Carômetro.':''}</p>`
         : template.name==='carometro_novidades' && !link
           ? '<p>Sem link escolhido, o botão “Ver novidade” abrirá a página inicial do Carômetro.</p>' : ''}
-      ${buttons?`<p>Botões aprovados:</p><ul>${buttons}</ul>`:'<p>Este modelo não possui botões.</p>'}`;
+      ${buttons?`<p>Botões aprovados:</p><ul>${buttons}</ul>`:''}`;
     box.querySelectorAll('[data-meta-button-url]').forEach(input=>input.addEventListener('input',invalidate));
   }
   async function loadTemplates() {
@@ -113,9 +121,11 @@
       renderTemplate();
       return;
     }
-    templates=data.templates||[];
+    templates=(data.templates||[]).filter(t=>campaignTemplateNames.has(t.name));
     if (templates.some(t=>t.name==='carometro_novidades_livres'))
       templates=templates.filter(t=>t.name!=='carometro_novidades');
+    const order=['carometro_novidades_livres','carometro_comunicados','carometro_lembretes','carometro_novidades'];
+    templates.sort((a,b)=>order.indexOf(a.name)-order.indexOf(b.name));
     select.innerHTML='<option value="">Selecione um modelo aprovado</option>' + templates.map((t,i)=>
       `<option value="${i}">${safe(templateLabels[t.name]||t.name)} · ${safe(t.language)} · ${safe(t.category)}</option>`).join('');
     if (templates.length) select.value=String(Math.max(0,templates.findIndex(t=>
@@ -213,15 +223,18 @@
     panel.id='platformMetaPanel';
     panel.className='platform-panel';
     panel.style.marginTop='16px';
-    panel.innerHTML=`<div class="platform-panel-head"><h4>Enviar pelo WhatsApp</h4></div>
+    panel.innerHTML=`<div class="platform-panel-head"><span class="platform-meta-head-icon" aria-hidden="true">✉</span><div><h4>Enviar pelo WhatsApp</h4><p>Escreva uma vez, escolha o formato e confira antes de enviar.</p></div></div>
       <div class="platform-campaign-form">
-        <p>Escolha como enviar. Texto livre usa exatamente a mensagem digitada, mas só alcança quem falou com este WhatsApp recentemente. O modelo aprovado alcança os demais contatos e inclui frases e botões fixos.</p>
-        <div class="field"><label><input type="radio" name="platformWhatsAppMode" value="session" checked> Texto livre · conversas recentes</label><label><input type="radio" name="platformWhatsAppMode" value="template"> Modelo aprovado · todos com aceite</label></div>
-        <div class="field" id="platformMetaTemplateField"><label for="platformMetaTemplate">Modelo aprovado para WhatsApp</label><select id="platformMetaTemplate" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px"><option value="">Verificando conexão...</option></select></div>
+        <div class="platform-meta-intro"><strong>Como deseja enviar?</strong><span>O texto e o link vêm dos campos acima. A prévia mostra o conteúdo antes do envio.</span></div>
+        <div class="platform-meta-modes" role="radiogroup" aria-label="Tipo de envio pelo WhatsApp">
+          <label class="platform-meta-mode"><input type="radio" name="platformWhatsAppMode" value="session" checked><span><strong>Texto livre</strong><small>Para quem escreveu recentemente. Envia o texto como você digitou.</small></span></label>
+          <label class="platform-meta-mode"><input type="radio" name="platformWhatsAppMode" value="template"><span><strong>Modelo aprovado</strong><small>Para contatos com aceite. Escolha Novidades, Comunicados ou Lembretes.</small></span></label>
+        </div>
+        <div class="field platform-meta-template-field" id="platformMetaTemplateField"><label for="platformMetaTemplate">Tipo de mensagem aprovada</label><select id="platformMetaTemplate"><option value="">Verificando conexão...</option></select><small>Os três tipos de link livre aparecerão quando forem aprovados pela Meta.</small></div>
         <div id="platformMetaTemplatePreview" class="platform-message-preview" style="white-space:normal"></div>
-        <p id="platformMetaAudience">O público será conferido ao enviar.</p>
-        <div class="platform-campaign-actions"><button id="platformMetaPreview" class="btn secondary" type="button">Ver público (opcional)</button><button id="platformMetaSend" class="btn primary" type="button">Enviar pelo WhatsApp</button></div>
-        <a href="https://whatsappbusiness.com/pt-br/products/platform-pricing/" target="_blank" rel="noopener">Ver tarifas oficiais da Meta</a>
+        <p id="platformMetaAudience" class="platform-meta-audience">O público será conferido ao enviar.</p>
+        <div class="platform-campaign-actions platform-meta-actions"><button id="platformMetaPreview" class="btn secondary" type="button">Conferir público</button><button id="platformMetaSend" class="btn primary" type="button">Enviar pelo WhatsApp</button></div>
+        <a class="platform-meta-pricing" href="https://whatsappbusiness.com/pt-br/products/platform-pricing/" target="_blank" rel="noopener">Ver tarifas oficiais da Meta</a>
         <p id="platformMetaStatus" role="status">Aguardando conexão.</p>
       </div>`;
     byId('platformCampaignComposeColumn').appendChild(panel);
