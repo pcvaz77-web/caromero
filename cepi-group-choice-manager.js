@@ -17,6 +17,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     .cgc-field{display:grid;gap:6px;font-weight:750;color:#21395b}.cgc-field input,.cgc-field select{width:100%;min-height:42px;padding:8px 10px;border:1px solid #b9cae8;border-radius:10px;background:#fff;color:#182f50}
     .cgc-picker{border:1px solid #cbd9ee;border-radius:12px;overflow:hidden;background:#fff}.cgc-picker summary{cursor:pointer;padding:12px 15px;background:linear-gradient(120deg,#1e4d82,#5154a9);color:#fff;font-weight:800}
     .cgc-picker>div{max-height:240px;overflow:auto;padding:10px;display:grid;gap:7px}.cgc-option{display:flex;align-items:center;gap:9px;padding:9px;border-radius:9px;background:#f3f7ff;font-weight:650}.cgc-option input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:#346bd5}
+    .cgc-option.unavailable{background:#f8f9fc;color:#65758a}.cgc-option small{margin-left:auto;color:#aa3340;font-weight:700;text-align:right}.cgc-option input:disabled{cursor:not-allowed}
     .cgc-activity{display:grid;grid-template-columns:auto 1fr 110px;align-items:center;gap:8px;padding:10px;border-radius:10px;background:#f3f7ff}.cgc-activity input[type=checkbox]{width:18px;height:18px;accent-color:#346bd5}.cgc-activity input[type=number]{width:100%;min-height:36px;border:1px solid #c4d2e8;border-radius:8px;text-align:center}.cgc-activity b,.cgc-activity small{display:block}.cgc-activity small{color:#617187;font-weight:500}
     .cgc-actions{display:flex;flex-wrap:wrap;gap:10px}.cgc-link{border:1px solid #d2dcf0;border-radius:13px;padding:14px;background:#f8faff;display:grid;gap:8px}.cgc-link strong{color:#193b66}.cgc-link small{color:#596c87}.cgc-link .cgc-actions{margin-top:4px}
     .cgc-qr{padding:12px;background:#fff;border-radius:10px;width:max-content;max-width:100%}.cgc-qr svg{max-width:100%;height:auto}
@@ -31,6 +32,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   let catalog={classes:[],groups:[],links:[]};
   const status=text=>{by('cgcStatus').textContent=text||'';};
   const selectedClasses=()=>[...by('cgcClasses').querySelectorAll('input:checked')].map(input=>input.value);
+  const groupsForClass=(classId,kind)=>catalog.groups.filter(g=>g.kind===kind&&g.choice_mode==='student'&&g.year===Number(by('cgcYear').value)&&g.semester===Number(by('cgcSemester').value)&&g.class_ids?.includes(classId));
   const eligibleGroups=kind=>catalog.groups.filter(g=>g.kind===kind&&g.choice_mode==='student'&&g.year===Number(by('cgcYear').value)&&g.semester===Number(by('cgcSemester').value)&&g.class_ids?.some(id=>selectedClasses().includes(id)));
   function renderActivities(){
     for(const [kind,id] of [['eletiva','cgcElectives'],['clube','cgcClubs']]){
@@ -68,30 +70,48 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   function renderClasses(){
     const stage=by('cgcStage').value;
-    by('cgcClasses').innerHTML=catalog.classes.filter(item=>item.stage===stage).map(item=>
-      `<label class="cgc-option"><input type="checkbox" value="${esc(item.id)}" checked> ${esc(item.name)} · ${Number(item.students)||0} aluno(s)</label>`).join('')||'<p class="cgc-hint">Nenhuma turma ativa nesta etapa.</p>';
+    const classes=catalog.classes.filter(item=>item.stage===stage);
+    by('cgcClasses').innerHTML=classes.map(item=>{
+      const elective=groupsForClass(item.id,'eletiva').length>0;
+      const club=groupsForClass(item.id,'clube').length>0;
+      const ready=elective&&club;
+      const missing=[!elective?'Eletiva':null,!club?'Clube':null].filter(Boolean).join(' e ');
+      return `<label class="cgc-option ${ready?'':'unavailable'}"><input type="checkbox" value="${esc(item.id)}" ${ready?'checked':'disabled'}> ${esc(item.name)} · ${Number(item.students)||0} aluno(s)${ready?'':`<small>Falta ${missing} para esta turma</small>`}</label>`;
+    }).join('')||'<p class="cgc-hint">Nenhuma turma ativa nesta etapa.</p>';
+    if(classes.length&&!classes.some(item=>groupsForClass(item.id,'eletiva').length&&groupsForClass(item.id,'clube').length)){
+      by('cgcClasses').insertAdjacentHTML('beforeend','<p class="cgc-hint">Cadastre ao menos uma Eletiva e um Clube no modo “Os alunos escolhem pelo link” para a mesma turma, ano e semestre.</p>');
+    }
     renderActivities();
   }
   function renderLinks(){
     by('cgcLinks').innerHTML=(catalog.links||[]).map(link=>`<article class="cgc-link" data-link="${esc(link.id)}"><strong>${stageName(link.stage)} · ${link.semester}º semestre de ${link.year} · ${link.active?'Ativo':'Pausado'}</strong><small>${(link.class_ids||[]).length} turma(s) · ${(link.group_ids||[]).length} atividade(s)</small><div class="cgc-actions"><button class="cgc-button" type="button" data-copy="${esc(link.id)}">Copiar link</button><button class="cgc-button yellow" type="button" data-qr="${esc(link.id)}">Mostrar QR Code</button><button class="cgc-button ${link.active?'yellow':'green'}" type="button" data-toggle="${esc(link.id)}">${link.active?'Pausar':'Ativar'} link</button><button class="cgc-button red" type="button" data-delete="${esc(link.id)}">Excluir link</button></div><div class="cgc-qr hidden" data-qr-box="${esc(link.id)}"></div></article>`).join('')||'<p class="cgc-hint">Nenhum link criado. Cadastre atividades e escolha as turmas acima.</p>';
   }
-  async function load(){
+  async function load(initial=false){
     status('Carregando atividades...');
     const {data,error}=await db.rpc('cepi_group_choice_catalog',{p_school_id:schoolId()});
     if(error){status(error.message);return;}
     catalog=data||{classes:[],groups:[],links:[]};
+    if(initial){
+      const periods=[...new Set(catalog.groups.filter(group=>group.choice_mode==='student'&&group.semester).map(group=>`${group.year}:${group.semester}`))]
+        .sort((a,b)=>Number(b.split(':')[0])-Number(a.split(':')[0])||Number(b.split(':')[1])-Number(a.split(':')[1]));
+      const readyPeriod=periods.find(period=>{
+        const [groupYear,semester]=period.split(':').map(Number);
+        return catalog.classes.some(cls=>cls.stage===by('cgcStage').value&&['eletiva','clube'].every(kind=>catalog.groups.some(group=>group.kind===kind&&group.choice_mode==='student'&&group.year===groupYear&&group.semester===semester&&group.class_ids?.includes(cls.id))));
+      });
+      if(readyPeriod){const [groupYear,semester]=readyPeriod.split(':');by('cgcYear').value=groupYear;by('cgcSemester').value=semester;}
+    }
     renderClasses();renderLinks();status('');
   }
   document.addEventListener('carometro:open-group-choice',()=>{
     if(!schoolId())return;
     by('cgcYear').value=new Date().getFullYear();
-    modal.classList.remove('hidden');load();
+    modal.classList.remove('hidden');load(true);
   });
   modal.querySelector('[data-close]').onclick=()=>modal.classList.add('hidden');
   modal.onclick=event=>{if(event.target===modal)modal.classList.add('hidden');};
   by('cgcStage').onchange=renderClasses;
-  by('cgcYear').onchange=renderActivities;
-  by('cgcSemester').onchange=renderActivities;
+  by('cgcYear').onchange=renderClasses;
+  by('cgcSemester').onchange=renderClasses;
   by('cgcClasses').onchange=renderActivities;
   for(const id of ['cgcElectives','cgcClubs']){
     by(id).addEventListener('change',event=>{if(event.target.matches('[data-group]'))recalcSuggestions();});
@@ -101,9 +121,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     const classIds=selectedClasses();
     const chosen=[...modal.querySelectorAll('[data-group]:checked')].map(input=>input.dataset.group);
     const selectedGroups=catalog.groups.filter(g=>chosen.includes(g.id));
-    if(!classIds.length||!selectedGroups.some(g=>g.kind==='eletiva')||!selectedGroups.some(g=>g.kind==='clube')){
-      status('Selecione turmas, ao menos uma Eletiva e um Clube.');return;
-    }
+    if(!classIds.length){status('Selecione ao menos uma turma com Eletiva e Clube disponíveis.');return;}
+    const uncovered=classIds.filter(classId=>!['eletiva','clube'].every(kind=>selectedGroups.some(group=>group.kind===kind&&group.class_ids?.includes(classId))));
+    if(uncovered.length){status(`Confira as atividades marcadas para ${uncovered.map(id=>catalog.classes.find(item=>item.id===id)?.name||'uma turma').join(', ')}. Cada turma do link precisa de uma Eletiva e um Clube.`);return;}
     const seats={};
     for(const group of selectedGroups){
       const value=Number(modal.querySelector(`[data-seats="${group.id}"]`)?.value);
