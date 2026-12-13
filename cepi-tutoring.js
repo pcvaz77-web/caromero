@@ -994,6 +994,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('cepiClassFilter').onchange = renderTutoring;
   document.addEventListener('carometro:school-context-ready', refreshAccess);
   document.addEventListener('carometro:cepi-settings-changed', refreshAccess);
+  document.addEventListener('carometro:cepi-tutoring-changed', () => { if (access.enabled) loadTutoring(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAccess(); });
   new MutationObserver(() => { decorateMainStudentCards(); refreshAccess(); }).observe(document.getElementById('list'), { childList:true, subtree:true });
   new MutationObserver(decorateStudentDetails).observe(document.getElementById('studentDetails'), { childList:true, subtree:true });

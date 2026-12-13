@@ -11,3 +11,7 @@
 .receipt-actions #downloadReceipt{background:#edf3f9;color:#204b74}
 .receipt-status{min-height:18px;font-size:13px;margin:12px 0 0!important}
 @media(max-width:600px){.receipt-actions{display:grid}.receipt-actions button{width:100%}}
+.tutor-card-full{opacity:.62;background:#f1f4f8;border-color:#d6dce5}
+.tutor-card-full .tutor-photo{filter:grayscale(.75)}
+.tutor-card-full button:disabled{background:#a4afbf;color:#fff;opacity:1;cursor:not-allowed}
+.tutor-full-message{margin:8px 0 0!important;color:#bd2639!important;font-size:12px;font-weight:800;line-height:1.4!important}
