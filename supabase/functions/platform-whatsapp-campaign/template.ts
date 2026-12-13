@@ -3,6 +3,8 @@ export type Campaign = {id:string,message_body:string,video_url:string|null,cove
   target_roles:string[],target_school_id:string|null,status:string}
 
 export const bodyText = (template:Template) => String(template.components.find(c=>c.type==='BODY')?.text ?? '')
+const defaultCover = 'https://sistemacarometro.com.br/carometro-icon-512.png'
+const defaultDestination = 'https://sistemacarometro.com.br/index.html'
 
 export function supported(template:Template) {
   const body = bodyText(template)
@@ -20,15 +22,18 @@ export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Re
   const header = template.components.find(c=>c.type==='HEADER')
   if (!header && campaign.cover_url) throw new Error('template_has_no_image_header')
   if (header) {
-    if (!campaign.cover_url || !/^https:\/\//.test(campaign.cover_url)) throw new Error('image_required')
-    components.push({type:'header',parameters:[{type:'image',image:{link:campaign.cover_url}}]})
+    const cover = campaign.cover_url || (template.name==='carometro_novidades' ? defaultCover : '')
+    if (!/^https:\/\//.test(cover)) throw new Error('image_required')
+    components.push({type:'header',parameters:[{type:'image',image:{link:cover}}]})
   }
   components.push({type:'body',parameters:[{type:'text',text:campaign.message_body}]})
   const buttons = template.components.find(c=>c.type==='BUTTONS')?.buttons ?? []
   const dynamicIndexes=buttons.map((b:any,index:number)=>b.type==='URL' && /\{\{1\}\}$/.test(b.url ?? '')?index:-1).filter((index:number)=>index>=0)
   for (const index of dynamicIndexes) {
     const prefix = String(buttons[index].url).slice(0,-5)
-    const destination = buttonLinks[String(index)] || (index===dynamicIndexes[0] ? campaign.video_url : null)
+    const destination = buttonLinks[String(index)] || (index===dynamicIndexes[0] ? campaign.video_url : null) ||
+      (template.name==='carometro_novidades' && prefix==='https://sistemacarometro.com.br/'
+        ? defaultDestination : null)
     if (!destination?.startsWith(prefix) || destination.length <= prefix.length || !prefix.startsWith('https://'))
       throw new Error('link_does_not_match_template')
     components.push({type:'button',sub_type:'url',index:String(index),parameters:[

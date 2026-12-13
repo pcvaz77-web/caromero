@@ -3,7 +3,6 @@
   const originalOpen = window.openPlatformCommunications;
   if (typeof originalOpen !== 'function') return;
   let templates = [];
-  let previewFingerprint = null;
   let eligible = 0;
   const byId = id => document.getElementById(id);
   const safe = value => {
@@ -31,10 +30,21 @@
     node.textContent=message;
     node.style.color=danger?'#b42318':'';
   }
+  async function failureReason(data,error) {
+    let code=data?.code;
+    if (!code && error?.context?.clone) {
+      try { code=(await error.context.clone().json())?.code; } catch { /* resposta sem JSON */ }
+    }
+    return ({image_required:'Este modelo precisa de uma imagem.',
+      link_does_not_match_template:'O link precisa abrir o domínio aprovado no botão deste modelo.',
+      campaign_already_sent_to_whatsapp:'Esta campanha já foi enviada pelo WhatsApp. Crie outra mensagem.',
+      campaign_not_found:'Não encontrei este rascunho. Salve novamente.',
+      meta_templates_unavailable:'Não foi possível consultar os modelos aprovados agora.'})[code] ||
+      (code ? `Erro: ${code}.` : 'Confira a conexão e tente novamente.');
+  }
   function invalidate() {
-    previewFingerprint=null;
     eligible=0;
-    byId('platformMetaAudience').textContent='Faça a prévia antes de enviar.';
+    byId('platformMetaAudience').textContent='O público será conferido ao enviar.';
   }
   function renderTemplate() {
     const template=currentTemplate();
@@ -51,7 +61,11 @@
     }).join('');
     box.innerHTML=`<strong>${safe(template.category)} · ${safe(template.language)}</strong>
       <p style="white-space:pre-wrap">${safe(template.body.replaceAll('{{1}}',fieldValue('message_body')||'[sua mensagem]'))}</p>
-      ${template.imageRequired?'<p>Este modelo exige uma imagem de capa HTTPS.</p>':''}
+      ${template.imageRequired?`<p>${template.name==='carometro_novidades'
+        ? 'Sem imagem escolhida, usaremos o ícone do Carômetro.'
+        : 'Este modelo exige uma imagem de capa HTTPS.'}</p>`:''}
+      ${template.name==='carometro_novidades' && !fieldValue('video_url')
+        ? '<p>Sem link escolhido, o botão “Ver novidade” abrirá a página inicial do Carômetro.</p>' : ''}
       ${buttons?`<p>Botões aprovados:</p><ul>${buttons}</ul>`:'<p>Este modelo não possui botões.</p>'}`;
     box.querySelectorAll('[data-meta-button-url]').forEach(input=>input.addEventListener('input',invalidate));
   }
@@ -67,7 +81,9 @@
     templates=data.templates||[];
     select.innerHTML='<option value="">Selecione um modelo aprovado</option>' + templates.map((t,i)=>
       `<option value="${i}">${safe(t.name)} · ${safe(t.language)} · ${safe(t.category)}</option>`).join('');
-    status(templates.length?'Selecione um modelo. O texto livre entra no campo variável {{1}} aprovado para WhatsApp.':'Ainda não há modelos aprovados compatíveis.',!templates.length);
+    if (templates.length) select.value=String(Math.max(0,templates.findIndex(t=>
+      !t.imageRequired && !(t.buttons||[]).some(b=>b.type==='URL' && /\{\{1\}\}$/.test(b.url||'')))));
+    status(templates.length?'Escreva a mensagem e clique em Enviar pelo WhatsApp. Link e imagem podem ficar vazios.':'Ainda não há modelos aprovados compatíveis.',!templates.length);
     renderTemplate();
   }
   async function savedCampaignMatchesForm() {
@@ -82,33 +98,46 @@
   }
   async function preview() {
     const template=currentTemplate();
-    if (!template) { status('Selecione um modelo aprovado.',true); return; }
-    if (fieldValue('message_body').length>500) { status('Reduza o texto do WhatsApp a até 500 caracteres.',true); return; }
-    if (!await savedCampaignMatchesForm()) { status('Salve o rascunho após as alterações e tente de novo.',true); return; }
+    if (!template) { status('Selecione um modelo aprovado.',true); return false; }
+    if (form()?.elements.message_body.disabled) { status('Crie um novo rascunho para enviar.',true); return false; }
+    if (fieldValue('message_body').length>500) { status('Reduza o texto do WhatsApp a até 500 caracteres.',true); return false; }
+    if (!await savedCampaignMatchesForm()) {
+      if (!await window.savePlatformCampaignDraft?.()) {
+        status(byId('platformCampaignFeedback')?.textContent || 'Preencha título, mensagem e destinatários.',true);
+        return false;
+      }
+    }
+    const before=fingerprint();
     const {data,error}=await db.functions.invoke('platform-whatsapp-campaign',{
       body:{action:'preview',campaignId:campaignId(),templateName:template.name,language:template.language,buttonLinks:buttonLinks()}
     });
-    if (error || !data?.ok) { status(`Não foi possível preparar o envio (${data?.code||'confira imagem, link e modelo'}). Nenhuma mensagem foi enviada.`,true); return; }
+    if (error || !data?.ok) {
+      status(`Não foi possível preparar o envio. ${await failureReason(data,error)} Nenhuma mensagem foi enviada.`,true);
+      return false;
+    }
+    if (before!==fingerprint()) { invalidate(); status('A mensagem mudou durante a conferência. Clique em Enviar novamente.',true); return false; }
     eligible=Number(data.eligible||0);
-    previewFingerprint=fingerprint();
     byId('platformMetaAudience').textContent=`${eligible} pessoa(s) aceitaram WhatsApp. Categoria: ${template.category}. Consulte a tarifa da Meta e possíveis tarifas do provedor antes de enviar.`;
     status('Prévia pronta. Confira o conteúdo, os botões, o público e a tarifa antes de enviar.');
+    return true;
   }
   async function send() {
-    const template=currentTemplate();
-    if (!template || previewFingerprint!==fingerprint()) { status('Atualize a prévia antes de enviar.',true); return; }
-    if (!await savedCampaignMatchesForm()) { status('O rascunho mudou. Salve e atualize a prévia.',true); return; }
-    if (eligible<1 || eligible>100) { status('Nesta versão, envie para 1 a 100 pessoas por campanha.',true); return; }
-    if (!confirm(`Enviar pelo WhatsApp o modelo ${template.name} (${template.category}) para até ${eligible} pessoa(s)? A Meta e o provedor podem cobrar. O envio não pode ser desfeito.`)) return;
     const button=byId('platformMetaSend');
+    if (button.disabled) return;
     button.disabled=true;
-    const {data,error}=await db.functions.invoke('platform-whatsapp-campaign',{
-      body:{action:'send',campaignId:campaignId(),templateName:template.name,language:template.language,buttonLinks:buttonLinks()}
-    });
-    invalidate();
-    if (error || !data?.ok) status(`Envio não confirmado (${data?.code||'consulte o histórico antes de tentar novamente'}).`,true);
-    else status(`${data.submitted||0} mensagem(ns) aceitas pela API; ${data.failed||0} falhas; ${data.skipped||0} ignoradas. Aceite não comprova entrega.`);
-    button.disabled=false;
+    try {
+      const template=currentTemplate();
+      if (!template) { status('Selecione um modelo aprovado.',true); return; }
+      if (!await preview()) return;
+      if (eligible<1 || eligible>100) { status('Nesta versão, envie para 1 a 100 pessoas por campanha.',true); return; }
+      if (!confirm(`Enviar pelo WhatsApp o modelo ${template.name} (${template.category}) para até ${eligible} pessoa(s)? A Meta e o provedor podem cobrar. O envio não pode ser desfeito.`)) return;
+      const {data,error}=await db.functions.invoke('platform-whatsapp-campaign',{
+        body:{action:'send',campaignId:campaignId(),templateName:template.name,language:template.language,buttonLinks:buttonLinks()}
+      });
+      invalidate();
+      if (error || !data?.ok) status(`Envio não confirmado. ${await failureReason(data,error)} Consulte o histórico antes de tentar novamente.`,true);
+      else status(`${data.submitted||0} mensagem(ns) aceitas pela API; ${data.failed||0} falhas; ${data.skipped||0} ignoradas. Aceite não comprova entrega.`);
+    } finally { button.disabled=false; }
   }
   async function uploadCover() {
     const input=byId('platformMetaCoverFile');
@@ -142,11 +171,11 @@
     panel.style.marginTop='16px';
     panel.innerHTML=`<div class="platform-panel-head"><h4>Enviar pelo WhatsApp</h4></div>
       <div class="platform-campaign-form">
-        <p>Escreva sua mensagem no rascunho, escolha a capa e o link. O envio pelo WhatsApp passa pela Gupshup e exige um modelo aprovado pela Meta; os botões aparecem conforme esse modelo.</p>
+        <p>Escreva sua mensagem e clique em Enviar. O sistema salva e confere o público automaticamente. Link e imagem são opcionais; os botões seguem o modelo aprovado pela Meta.</p>
         <div class="field"><label for="platformMetaTemplate">Modelo aprovado para WhatsApp</label><select id="platformMetaTemplate" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px"><option value="">Verificando conexão...</option></select></div>
         <div id="platformMetaTemplatePreview" class="platform-message-preview" style="white-space:normal"></div>
-        <p id="platformMetaAudience">Faça a prévia antes de enviar.</p>
-        <div class="platform-campaign-actions"><button id="platformMetaPreview" class="btn secondary" type="button">Ver público e modelo</button><button id="platformMetaSend" class="btn primary" type="button">Enviar pelo WhatsApp</button></div>
+        <p id="platformMetaAudience">O público será conferido ao enviar.</p>
+        <div class="platform-campaign-actions"><button id="platformMetaPreview" class="btn secondary" type="button">Ver público (opcional)</button><button id="platformMetaSend" class="btn primary" type="button">Enviar pelo WhatsApp</button></div>
         <a href="https://whatsappbusiness.com/pt-br/products/platform-pricing/" target="_blank" rel="noopener">Ver tarifas oficiais da Meta</a>
         <p id="platformMetaStatus" role="status">Aguardando conexão.</p>
       </div>`;
@@ -161,7 +190,13 @@
     byId('platformMetaSend').onclick=send;
     byId('platformMetaUploadCover').onclick=uploadCover;
     form().addEventListener('input',()=>{invalidate();renderTemplate();});
-    byId('platformCampaignNew').addEventListener('click',invalidate);
+    const resetSelection=()=>{
+      byId('platformMetaTemplatePreview')?.querySelectorAll('[data-meta-button-url]').forEach(input=>{input.value='';});
+      invalidate();
+      renderTemplate();
+    };
+    byId('platformCampaignNew').addEventListener('click',resetSelection);
+    document.addEventListener('platform:campaign-opened',resetSelection);
     new MutationObserver(invalidate).observe(byId('platformCampaignRoot'),{
       attributes:true,attributeFilter:['data-campaign-id']
     });

@@ -39,7 +39,7 @@ export function gupshupMessage(template:GupshupTemplate,campaign:Campaign,
     destination:destination.replace('+',''),'src.name':appName,
     template:JSON.stringify({id:template.id,params})})
   const header=components.find(c=>c.type==='header')
-  if (header) form.set('message',JSON.stringify({type:'image',image:{link:campaign.cover_url}}))
+  if (header) form.set('message',JSON.stringify({type:'image',image:{link:header.parameters[0].image.link}}))
   const replies=components.filter(c=>c.type==='button' && c.sub_type==='quick_reply')
     .map(c=>({index:Number(c.index),text:c.parameters[0].payload}))
   if (replies.length) form.set('postbackTexts',JSON.stringify(replies))

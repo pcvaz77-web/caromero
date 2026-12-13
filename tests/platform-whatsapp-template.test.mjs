@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {componentsFor,supported} from '../supabase/functions/platform-whatsapp-campaign/template.ts';
+import {gupshupMessage} from '../supabase/functions/platform-whatsapp-campaign/gupshup.ts';
 
 const template = {
   name:'carometro_novidade',language:'pt_BR',category:'MARKETING',status:'APPROVED',
@@ -32,6 +33,18 @@ test('monta imagem, texto e botão de link aprovado',()=>{
 test('recusa link fora do domínio aprovado e capa ausente',()=>{
   assert.throws(()=>componentsFor(template,{...campaign,video_url:'https://outro.example/planos'}),/link_does_not_match_template/);
   assert.throws(()=>componentsFor(template,{...campaign,cover_url:null}),/image_required/);
+});
+
+test('modelo de novidades aceita mensagem sem link nem capa escolhidos',()=>{
+  const approved={...template,name:'carometro_novidades',id:'00000000-0000-4000-8000-000000000123'};
+  const plain={...campaign,video_url:null,cover_url:null};
+  const components=componentsFor(approved,plain);
+  assert.equal(components[0].parameters[0].image.link,
+    'https://sistemacarometro.com.br/carometro-icon-512.png');
+  assert.equal(components[2].parameters[0].text,'index.html');
+  const request=gupshupMessage(approved,plain,'+5561996812514','556198971069','Carometro');
+  assert.match(request.get('message'),/carometro-icon-512\.png/);
+  assert.deepEqual(JSON.parse(request.get('template')).params,[plain.message_body,'index.html']);
 });
 
 test('recusa variáveis de modelo que o painel não preenche',()=>{

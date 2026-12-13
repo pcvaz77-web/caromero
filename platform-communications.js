@@ -144,6 +144,7 @@
     showPreview(null);
     renderMessagePreview();
     await loadDeliverySummary(id);
+    document.dispatchEvent(new Event('platform:campaign-opened'));
     root()?.scrollIntoView({behavior:'smooth',block:'start'});
   }
   async function saveDraft() {
@@ -168,6 +169,7 @@
     await loadCampaigns();
     return true;
   }
+  window.savePlatformCampaignDraft = saveDraft;
   async function requestPreview() {
     const item = fields();
     if (!item.target_roles.length) { feedback('Selecione ao menos um grupo.',true); return false; }
