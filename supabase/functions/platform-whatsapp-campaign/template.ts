@@ -6,12 +6,13 @@ export const bodyText = (template:Template) => String(template.components.find(c
 const defaultCover = 'https://sistemacarometro.com.br/carometro-icon-512.png'
 const defaultDestination = 'https://sistemacarometro.com.br/index.html'
 const approvedPrefix = 'https://sistemacarometro.com.br/'
-const flexibleBodyTemplates = new Set(['carometro_novidades','carometro_comunicados'])
+const flexibleBodyTemplates = new Set(['carometro_novidades','carometro_novidades_livres','carometro_comunicados','carometro_lembretes'])
+const anyLinkInBodyTemplates = new Set(['carometro_novidades_livres','carometro_comunicados','carometro_lembretes'])
 
 export function messageFor(template:Template,campaign:Campaign) {
   const link=campaign.video_url
   const external = flexibleBodyTemplates.has(template.name) && link &&
-    (template.name==='carometro_comunicados' || !link.startsWith(approvedPrefix))
+    (anyLinkInBodyTemplates.has(template.name) || !link.startsWith(approvedPrefix))
   const message = external && link && !campaign.message_body.includes(link)
     ? `${campaign.message_body}\n\nLink: ${link}` : campaign.message_body
   if (message.length>500) throw new Error('message_too_long_for_whatsapp')

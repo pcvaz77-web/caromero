@@ -76,6 +76,33 @@ test('modelo de comunicados usa texto variável, link opcional e capa padrão',(
     `${content.message_body}\n\nLink: ${content.video_url}`);
 });
 
+test('modelo de lembretes permite trocar o link mesmo dentro do domínio do Carômetro',()=>{
+  const reminder={...template,name:'carometro_lembretes',
+    components:[{type:'HEADER',format:'IMAGE'},
+      {type:'BODY',text:'Olá! A equipe do Carômetro tem um lembrete para você: {{1}}. Se precisar de ajuda, responda a esta mensagem.'}]};
+  const content={...campaign,video_url:'https://sistemacarometro.com.br/agenda',cover_url:null};
+  const parts=componentsFor(reminder,content);
+  assert.equal(parts.length,2);
+  assert.equal(parts[0].parameters[0].image.link,
+    'https://sistemacarometro.com.br/carometro-icon-512.png');
+  assert.equal(parts[1].parameters[0].text,
+    `${content.message_body}\n\nLink: ${content.video_url}`);
+  assert.equal(componentsFor(reminder,{...content,
+    message_body:`Veja a agenda: ${content.video_url}`})[1].parameters[0].text,
+    `Veja a agenda: ${content.video_url}`);
+});
+
+test('novo modelo de novidades aceita link de qualquer domínio no corpo',()=>{
+  const novelty={...template,name:'carometro_novidades_livres',
+    components:[{type:'HEADER',format:'IMAGE'},
+      {type:'BODY',text:'Olá! O Carômetro tem uma novidade para você: {{1}}. Se tiver dúvidas, responda a esta mensagem.'}]};
+  const content={...campaign,video_url:'https://youtu.be/2bA3mbJd5Ko',cover_url:null};
+  const parts=componentsFor(novelty,content);
+  assert.equal(parts.length,2);
+  assert.equal(parts[1].parameters[0].text,
+    `${content.message_body}\n\nLink: ${content.video_url}`);
+});
+
 test('recusa variáveis de modelo que o painel não preenche',()=>{
   const incompatible={...template,components:[{type:'BODY',text:'Olá {{1}}, {{2}}'}]};
   assert.equal(supported(incompatible),false);

@@ -17,6 +17,12 @@
     const value=byId('platformMetaTemplate')?.value;
     return value === '' || value == null ? null : templates[Number(value)] || null;
   };
+  const templateLabels = {
+    carometro_novidades_livres:'Novidades · link livre',
+    carometro_comunicados:'Comunicados · link livre',
+    carometro_lembretes:'Lembretes · link livre',
+    carometro_novidades:'Novidades antigo · botão com domínio fixo'
+  };
   const fieldValue = name => form()?.elements[name]?.value?.trim() || '';
   const mode = () => document.querySelector('[name="platformWhatsAppMode"]:checked')?.value || 'session';
   const buttonLinks = () => Object.fromEntries([...document.querySelectorAll('[data-meta-button-url]')]
@@ -70,8 +76,8 @@
     const link=fieldValue('video_url');
     const approvedPrefix=firstDynamic>=0
       ?String(template.buttons[firstDynamic].url).slice(0,-5):'';
-    const external=['carometro_novidades','carometro_comunicados'].includes(template.name) &&
-      link && (template.name==='carometro_comunicados' || !link.startsWith(approvedPrefix));
+    const external=['carometro_novidades','carometro_novidades_livres','carometro_comunicados','carometro_lembretes'].includes(template.name) &&
+      link && (['carometro_novidades_livres','carometro_comunicados','carometro_lembretes'].includes(template.name) || !link.startsWith(approvedPrefix));
     const message=external && !fieldValue('message_body').includes(link)
       ?`${fieldValue('message_body')}\n\nLink: ${link}`:fieldValue('message_body');
     const buttons=(template.buttons||[]).map((b,index)=>{
@@ -87,7 +93,7 @@
     box.innerHTML=`<strong>${safe(template.category)} · ${safe(template.language)}</strong>
       <p style="white-space:pre-wrap">${safe(body.replaceAll('{{1}}',message||'[sua mensagem]'))}</p>
       <p>O texto acima inclui as frases fixas do modelo aprovado. Os botões aparecem separadamente abaixo.</p>
-      ${template.imageRequired?`<p>${['carometro_novidades','carometro_comunicados'].includes(template.name)
+      ${template.imageRequired?`<p>${['carometro_novidades','carometro_novidades_livres','carometro_comunicados','carometro_lembretes'].includes(template.name)
         ? 'Sem imagem escolhida, usaremos o ícone do Carômetro.'
         : 'Este modelo exige uma imagem de capa HTTPS.'}</p>`:''}
       ${external
@@ -108,10 +114,12 @@
       return;
     }
     templates=data.templates||[];
+    if (templates.some(t=>t.name==='carometro_novidades_livres'))
+      templates=templates.filter(t=>t.name!=='carometro_novidades');
     select.innerHTML='<option value="">Selecione um modelo aprovado</option>' + templates.map((t,i)=>
-      `<option value="${i}">${safe(t.name)} · ${safe(t.language)} · ${safe(t.category)}</option>`).join('');
+      `<option value="${i}">${safe(templateLabels[t.name]||t.name)} · ${safe(t.language)} · ${safe(t.category)}</option>`).join('');
     if (templates.length) select.value=String(Math.max(0,templates.findIndex(t=>
-      !t.imageRequired && !(t.buttons||[]).some(b=>b.type==='URL' && /\{\{1\}\}$/.test(b.url||'')))));
+      t.name==='carometro_novidades_livres')));
     status(templates.length?'Escolha texto livre para conversas recentes ou um modelo aprovado para os demais contatos.':'Nenhum modelo aprovado disponível; texto livre só alcança conversas recentes.',!templates.length);
     renderTemplate();
   }
