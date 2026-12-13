@@ -37,6 +37,7 @@
     }
     return ({image_required:'Este modelo precisa de uma imagem.',
       link_does_not_match_template:'O link precisa abrir o domínio aprovado no botão deste modelo.',
+      message_too_long_for_whatsapp:'Reduza a mensagem ou o link: juntos, eles podem ter até 500 caracteres.',
       campaign_already_sent_to_whatsapp:'Esta campanha já foi enviada pelo WhatsApp. Crie outra mensagem.',
       campaign_not_found:'Não encontrei este rascunho. Salve novamente.',
       meta_templates_unavailable:'Não foi possível consultar os modelos aprovados agora.'})[code] ||
@@ -52,20 +53,30 @@
     if (!template) { box.textContent='Selecione um modelo aprovado para WhatsApp.'; return; }
     const existing=buttonLinks();
     const firstDynamic=(template.buttons||[]).findIndex(b=>b.type==='URL' && /\{\{1\}\}$/.test(b.url||''));
+    const link=fieldValue('video_url');
+    const approvedPrefix=firstDynamic>=0
+      ?String(template.buttons[firstDynamic].url).slice(0,-5):'';
+    const external=template.name==='carometro_novidades' && link && !link.startsWith(approvedPrefix);
+    const message=external && !fieldValue('message_body').includes(link)
+      ?`${fieldValue('message_body')}\n\nLink: ${link}`:fieldValue('message_body');
     const buttons=(template.buttons||[]).map((b,index)=>{
       const dynamic=b.type==='URL' && /\{\{1\}\}$/.test(b.url||'');
-      const destination=existing[String(index)] || (index===firstDynamic?fieldValue('video_url'):'');
+      const prefix=dynamic?String(b.url).slice(0,-5):'';
+      const destination=existing[String(index)] ||
+        (index===firstDynamic && link.startsWith(prefix)?link:'');
       return `<li><strong>${safe(b.text||b.type)}</strong> · ${safe(b.type)}
         ${dynamic?`<label style="display:block;margin-top:5px">Destino deste botão<br><input data-meta-button-url="${index}" type="url" value="${attrSafe(destination)}" placeholder="${attrSafe(String(b.url).replace('{{1}}','...'))}" style="width:100%;padding:8px"></label>`:
         b.type==='URL'?`<small style="display:block">${safe(b.url)}</small>`:''}</li>`;
     }).join('');
     box.innerHTML=`<strong>${safe(template.category)} · ${safe(template.language)}</strong>
-      <p style="white-space:pre-wrap">${safe(template.body.replaceAll('{{1}}',fieldValue('message_body')||'[sua mensagem]'))}</p>
+      <p style="white-space:pre-wrap">${safe(template.body.replaceAll('{{1}}',message||'[sua mensagem]'))}</p>
       ${template.imageRequired?`<p>${template.name==='carometro_novidades'
         ? 'Sem imagem escolhida, usaremos o ícone do Carômetro.'
         : 'Este modelo exige uma imagem de capa HTTPS.'}</p>`:''}
-      ${template.name==='carometro_novidades' && !fieldValue('video_url')
-        ? '<p>Sem link escolhido, o botão “Ver novidade” abrirá a página inicial do Carômetro.</p>' : ''}
+      ${template.name==='carometro_novidades' && external
+        ? '<p>O link externo aparecerá no texto. O botão “Ver novidade” abrirá a página inicial do Carômetro.</p>'
+        : template.name==='carometro_novidades' && !link
+          ? '<p>Sem link escolhido, o botão “Ver novidade” abrirá a página inicial do Carômetro.</p>' : ''}
       ${buttons?`<p>Botões aprovados:</p><ul>${buttons}</ul>`:'<p>Este modelo não possui botões.</p>'}`;
     box.querySelectorAll('[data-meta-button-url]').forEach(input=>input.addEventListener('input',invalidate));
   }
@@ -171,7 +182,7 @@
     panel.style.marginTop='16px';
     panel.innerHTML=`<div class="platform-panel-head"><h4>Enviar pelo WhatsApp</h4></div>
       <div class="platform-campaign-form">
-        <p>Escreva sua mensagem e clique em Enviar. O sistema salva e confere o público automaticamente. Link e imagem são opcionais; os botões seguem o modelo aprovado pela Meta.</p>
+        <p>Escreva sua mensagem e clique em Enviar. O sistema salva e confere o público automaticamente. Links externos aparecem no texto; o botão abre apenas o endereço aprovado no modelo.</p>
         <div class="field"><label for="platformMetaTemplate">Modelo aprovado para WhatsApp</label><select id="platformMetaTemplate" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:9px"><option value="">Verificando conexão...</option></select></div>
         <div id="platformMetaTemplatePreview" class="platform-message-preview" style="white-space:normal"></div>
         <p id="platformMetaAudience">O público será conferido ao enviar.</p>

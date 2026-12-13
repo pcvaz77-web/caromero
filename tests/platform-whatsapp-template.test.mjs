@@ -30,7 +30,7 @@ test('monta imagem, texto e botão de link aprovado',()=>{
   ]);
 });
 
-test('recusa link fora do domínio aprovado e capa ausente',()=>{
+test('recusa link fora do domínio aprovado no modelo comum e capa ausente',()=>{
   assert.throws(()=>componentsFor(template,{...campaign,video_url:'https://outro.example/planos'}),/link_does_not_match_template/);
   assert.throws(()=>componentsFor(template,{...campaign,cover_url:null}),/image_required/);
 });
@@ -45,6 +45,22 @@ test('modelo de novidades aceita mensagem sem link nem capa escolhidos',()=>{
   const request=gupshupMessage(approved,plain,'+5561996812514','556198971069','Carometro');
   assert.match(request.get('message'),/carometro-icon-512\.png/);
   assert.deepEqual(JSON.parse(request.get('template')).params,[plain.message_body,'index.html']);
+});
+
+test('modelo de novidades coloca link externo no corpo e preserva o botão aprovado',()=>{
+  const approved={...template,name:'carometro_novidades',id:'00000000-0000-4000-8000-000000000123'};
+  const external={...campaign,video_url:'https://youtu.be/2bA3mbJd5Ko'};
+  const components=componentsFor(approved,external);
+  assert.equal(components[1].parameters[0].text,
+    `${campaign.message_body}\n\nLink: https://youtu.be/2bA3mbJd5Ko`);
+  assert.equal(components[2].parameters[0].text,'index.html');
+  const request=gupshupMessage(approved,external,'+5561996812514','556198971069','Carometro');
+  assert.deepEqual(JSON.parse(request.get('template')).params,
+    [components[1].parameters[0].text,'index.html']);
+  assert.throws(()=>componentsFor(approved,external,{0:external.video_url}),
+    /link_does_not_match_template/);
+  assert.throws(()=>componentsFor(approved,{...external,message_body:'x'.repeat(480)}),
+    /message_too_long_for_whatsapp/);
 });
 
 test('recusa variáveis de modelo que o painel não preenche',()=>{

@@ -5,6 +5,16 @@ export type Campaign = {id:string,message_body:string,video_url:string|null,cove
 export const bodyText = (template:Template) => String(template.components.find(c=>c.type==='BODY')?.text ?? '')
 const defaultCover = 'https://sistemacarometro.com.br/carometro-icon-512.png'
 const defaultDestination = 'https://sistemacarometro.com.br/index.html'
+const approvedPrefix = 'https://sistemacarometro.com.br/'
+
+export function messageFor(template:Template,campaign:Campaign) {
+  const external = template.name==='carometro_novidades' && campaign.video_url &&
+    !campaign.video_url.startsWith(approvedPrefix)
+  const message = external && !campaign.message_body.includes(campaign.video_url)
+    ? `${campaign.message_body}\n\nLink: ${campaign.video_url}` : campaign.message_body
+  if (message.length>500) throw new Error('message_too_long_for_whatsapp')
+  return message
+}
 
 export function supported(template:Template) {
   const body = bodyText(template)
@@ -17,7 +27,8 @@ export function supported(template:Template) {
 }
 
 export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Record<string,string>={}) {
-  if (!supported(template) || campaign.message_body.length > 500) throw new Error('template_not_compatible')
+  if (!supported(template)) throw new Error('template_not_compatible')
+  const message=messageFor(template,campaign)
   const components:any[] = []
   const header = template.components.find(c=>c.type==='HEADER')
   if (!header && campaign.cover_url) throw new Error('template_has_no_image_header')
@@ -26,12 +37,14 @@ export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Re
     if (!/^https:\/\//.test(cover)) throw new Error('image_required')
     components.push({type:'header',parameters:[{type:'image',image:{link:cover}}]})
   }
-  components.push({type:'body',parameters:[{type:'text',text:campaign.message_body}]})
+  components.push({type:'body',parameters:[{type:'text',text:message}]})
   const buttons = template.components.find(c=>c.type==='BUTTONS')?.buttons ?? []
   const dynamicIndexes=buttons.map((b:any,index:number)=>b.type==='URL' && /\{\{1\}\}$/.test(b.url ?? '')?index:-1).filter((index:number)=>index>=0)
   for (const index of dynamicIndexes) {
     const prefix = String(buttons[index].url).slice(0,-5)
-    const destination = buttonLinks[String(index)] || (index===dynamicIndexes[0] ? campaign.video_url : null) ||
+    const campaignLink=index===dynamicIndexes[0] && campaign.video_url?.startsWith(prefix)
+      ? campaign.video_url : null
+    const destination = buttonLinks[String(index)] || campaignLink ||
       (template.name==='carometro_novidades' && prefix==='https://sistemacarometro.com.br/'
         ? defaultDestination : null)
     if (!destination?.startsWith(prefix) || destination.length <= prefix.length || !prefix.startsWith('https://'))
