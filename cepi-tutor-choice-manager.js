@@ -23,13 +23,13 @@ document.addEventListener('DOMContentLoaded', () => {
     .cepi-choice-link-limit-row .cepi-auto{border:0;background:linear-gradient(125deg,#2379ce,#4948ba);color:#fff;padding:7px;border-radius:7px;font-size:11px;font-weight:800;box-shadow:0 5px 11px #142b5055}
     .cepi-choice-link-limits .cepi-save-limits{width:max-content;background:linear-gradient(125deg,#169f79,#1673bd);color:#fff;border:0;padding:9px 14px;border-radius:8px;font-weight:800;box-shadow:0 7px 14px #10244755}
     .cepi-distribution-dialog{width:min(700px,calc(100vw - 24px));max-height:90dvh;display:flex;flex-direction:column}
-    .cepi-distribution-dialog>.form{overflow:auto}.cepi-distribution-stages{display:flex;gap:9px;flex-wrap:wrap}
+    .cepi-distribution-dialog>.form{overflow:auto}.cepi-distribution-stages{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
     .cepi-distribution-stages button,.cepi-distribute-button,#cepiChoiceDistributionButton,#cepiChoiceManagerButton{position:relative;overflow:hidden;border:0;border-radius:10px;color:#fff;font-weight:800;box-shadow:0 9px 18px #10244755}
     .cepi-distribution-stages button{padding:12px 16px;background:linear-gradient(120deg,#26476e,#415b88)}
     .cepi-distribution-stages button[aria-pressed="true"]{background:linear-gradient(120deg,#236cd3,#6940d8)}
-    .cepi-distribution-count{padding:17px;border-radius:14px;background:linear-gradient(130deg,#132d55,#35579d);color:#fff;box-shadow:0 11px 24px #14294b55}
+    .cepi-distribution-count{padding:17px;margin-bottom:14px;border-radius:14px;background:linear-gradient(130deg,#132d55,#35579d);color:#fff;box-shadow:0 11px 24px #14294b55}
     .cepi-distribution-count strong{display:block;font-size:34px;line-height:1.1}.cepi-distribution-count span{font-size:12px;font-weight:700}
-    .cepi-distribution-people{border:1px solid #cbd9f3;border-radius:12px;overflow:hidden;background:#fff}
+    .cepi-distribution-people{border:1px solid #cbd9f3;border-radius:12px;overflow:hidden;background:#fff;margin-bottom:16px}
     .cepi-distribution-people summary{cursor:pointer;padding:13px 16px;background:linear-gradient(120deg,#1f4e87,#4b55ac);color:#fff;font-weight:800}
     .cepi-distribution-people ul{list-style:none;margin:0;padding:9px 16px}.cepi-distribution-people li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e6ecf7}
     .cepi-distribution-people li:last-child{border:0}.cepi-distribution-people li span{color:#176b60;font-weight:800}
@@ -236,9 +236,9 @@ document.addEventListener('DOMContentLoaded', () => {
     by('cepiDistributionCount').innerHTML=`<strong>${distributionCount}</strong><span>aluno(s) sem tutor nesta etapa</span>`;
     by('cepiDistributionPeople').innerHTML=(data?.tutors||[]).length
       ?data.tutors.map(person=>`<li><b>${esc(person.name)}</b><span>${Number(person.free)||0} vaga(s)</span></li>`).join('')
-      :'<li>Nenhum profissional com vaga nos links ativos desta etapa.</li>';
+      :'<li>Nenhum profissional com vaga nesta etapa.</li>';
     by('cepiDistributeNow').disabled=!distributionCount||!data?.tutors?.length;
-    distributionStatus(data?.tutors?.length?'A distribuição usa os limites dos links ativos. A escola pode fazer ajustes manuais depois.':'Confira os links ativos e os limites das pessoas disponíveis.');
+    distributionStatus(data?.tutors?.length?'Os limites configurados em links são respeitados, mesmo com o link pausado. Sem link, o sistema divide as vagas entre os tutores ativos.':'Cadastre tutores na Tutoria ou confira os limites configurados.');
   }
   distributionModal.querySelector('.cepi-distribution-stages').onclick=event=>{
     const button=event.target.closest('[data-distribution-stage]');if(!button)return;
@@ -263,7 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       document.dispatchEvent(new Event('carometro:cepi-tutoring-changed'));
       await loadDistribution();
-      distributionStatus(remaining?`${assigned} aluno(s) distribuído(s). ${remaining} ainda sem tutor; confira vagas e turmas dos links.`:`${assigned} aluno(s) distribuído(s). Todos desta etapa estão com tutor.`);
+      distributionStatus(remaining?`${assigned} aluno(s) distribuído(s). ${remaining} ainda sem tutor; confira as vagas e turmas disponíveis.`:`${assigned} aluno(s) distribuído(s). Todos desta etapa estão com tutor.`);
     }catch(error){await loadDistribution();distributionStatus(`${assigned} aluno(s) distribuído(s). A operação foi interrompida: ${error?.message||'tente novamente'}.`);}
     finally{distributionModal.querySelectorAll('[data-distribution-stage]').forEach(item=>item.disabled=false);}
   };
