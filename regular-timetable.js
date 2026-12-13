@@ -10,7 +10,7 @@ document.addEventListener('DOMContentLoaded', () => {
   modal.innerHTML = `<section class="modal rt-dialog" role="dialog" aria-modal="true" aria-labelledby="rtTitle">
     <header class="rt-head"><div><span>ESCOLA REGULAR</span><h2 id="rtTitle">Horário de aulas</h2><p>Cadastre as aulas por turma. O Carômetro distribui sem choque de professores.</p></div><button type="button" class="rt-close" aria-label="Fechar">×</button></header>
     <div class="rt-body"><div class="rt-topline"><label>Ano letivo <input id="rtYear" type="number" min="2020" max="2100"></label><div id="rtSummary" class="rt-summary"></div></div>
-    <details class="rt-section" open><summary>1 · Professores e turnos</summary><div class="rt-section-body"><p>Escolha quem leciona e em quais turnos pode dar aula.</p><form id="rtTeacherForm" class="rt-form"><label>Professor<select id="rtTeacher" required></select></label><fieldset><legend>Turnos</legend><label><input type="checkbox" value="Matutino" checked> Matutino</label><label><input type="checkbox" value="Vespertino"> Vespertino</label><label><input type="checkbox" value="Noturno"> Noturno</label></fieldset><button class="rt-button rt-blue" type="submit">Adicionar professor</button></form><div id="rtTeacherRows" class="rt-rows"></div></div></details>
+    <details class="rt-section" open><summary>1 · Professores e turnos</summary><div class="rt-section-body"><p>Marque vários professores para atribuir os mesmos turnos de uma só vez.</p><form id="rtTeacherForm" class="rt-form"><div class="rt-picker-field"><span>Professores</span><details class="rt-multi" id="rtTeacherPicker"><summary id="rtTeacherPickerLabel">Selecionar professores</summary><div id="rtTeacherChoices" class="rt-multi-list" role="group" aria-label="Professores da escola"></div></details></div><fieldset><legend>Turnos</legend><label><input type="checkbox" value="Matutino" checked> Matutino</label><label><input type="checkbox" value="Vespertino"> Vespertino</label><label><input type="checkbox" value="Noturno"> Noturno</label></fieldset><button class="rt-button rt-blue" type="submit">Adicionar professores</button></form><div id="rtTeacherRows" class="rt-rows"></div></div></details>
     <details class="rt-section" open><summary>2 · Disciplinas e aulas</summary><div class="rt-section-body"><p>Informe a turma, disciplina e aulas semanais de cada professor.</p><form id="rtAssignmentForm" class="rt-form rt-assignment-form"><label>Professor<select id="rtAssignmentTeacher" required></select></label><label>Turma<select id="rtClass" required></select></label><label>Disciplina<input id="rtSubject" maxlength="100" required placeholder="Ex.: Matemática"></label><label>Aulas por semana<input id="rtLessons" type="number" min="1" max="25" value="1" required></label><button class="rt-button rt-blue" type="submit">Adicionar aulas</button></form><div id="rtAssignmentRows" class="rt-rows"></div></div></details>
     <details class="rt-section" open><summary>3 · Grade gerada</summary><div class="rt-section-body"><div class="rt-grade-bar"><label>Visualizar por <select id="rtView"><option value="class">Turma</option><option value="teacher">Professor</option></select></label><label id="rtViewItemLabel">Turma <select id="rtViewItem"></select></label><button id="rtPrint" type="button" class="rt-button rt-slate">Imprimir / PDF</button></div><div id="rtGrid" class="rt-grid-wrap"></div></div></details>
     <p id="rtMessage" class="rt-message" role="status" aria-live="polite"></p></div>
@@ -38,7 +38,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function render() {
     const byId = x => safe(member(x)?.name || 'Usuário indisponível');
     const byClass = x => safe(cls(x)?.name || 'Turma indisponível');
-    el('rtTeacher').innerHTML = `<option value="">Selecione</option>${members.map(item => `<option value="${safe(item.id)}">${safe(item.name)}</option>`).join('')}`;
+    el('rtTeacherChoices').innerHTML = members.map(item => `<label><input type="checkbox" value="${safe(item.id)}"><span>${safe(item.name)}</span></label>`).join('') || '<div class="rt-empty">Nenhum usuário ativo disponível.</div>';
+    el('rtTeacherPickerLabel').textContent = 'Selecionar professores';
     el('rtAssignmentTeacher').innerHTML = `<option value="">Selecione</option>${configuration.teachers.map(item => `<option value="${safe(item.id)}">${byId(item.id)}</option>`).join('')}`;
     el('rtClass').innerHTML = `<option value="">Selecione</option>${classes.map(item => `<option value="${safe(item.id)}">${safe(item.name)} · ${safe(item.shift || 'Matutino')}</option>`).join('')}`;
     el('rtTeacherRows').innerHTML = configuration.teachers.map(item => { const load = configuration.assignments.filter(row => row.teacherId === item.id).reduce((n, row) => n + Number(row.lessons), 0); return `<article class="rt-row"><strong>${byId(item.id)}</strong><small>${item.shifts.map(safe).join(' · ')} · ${load}/30 aulas</small><button type="button" class="rt-button rt-red" data-remove-teacher="${safe(item.id)}">Remover</button></article>`; }).join('') || '<div class="rt-empty">Adicione os professores que participarão do horário.</div>';
@@ -83,11 +84,17 @@ document.addEventListener('DOMContentLoaded', () => {
   modal.querySelector('.rt-close').onclick = () => modal.classList.add('hidden');
   modal.onclick = event => { if (event.target === modal) modal.classList.add('hidden'); };
   el('rtYear').onchange = open;
+  el('rtTeacherChoices').onchange = () => {
+    const count = el('rtTeacherChoices').querySelectorAll('input:checked').length;
+    el('rtTeacherPickerLabel').textContent = count ? `${count} professor(es) selecionado(s)` : 'Selecionar professores';
+  };
   el('rtTeacherForm').onsubmit = event => {
-    event.preventDefault(); const id = el('rtTeacher').value;
-    const selected = [...el('rtTeacherForm').querySelectorAll('input[type="checkbox"]:checked')].map(input => input.value);
-    if (!id || !selected.length) return message('Escolha um professor e pelo menos um turno.');
-    configuration.teachers = configuration.teachers.filter(item => item.id !== id).concat({ id, shifts:selected });
+    event.preventDefault();
+    const ids = [...el('rtTeacherChoices').querySelectorAll('input:checked')].map(input => input.value);
+    const selected = [...el('rtTeacherForm').querySelectorAll('fieldset input:checked')].map(input => input.value);
+    if (!ids.length || !selected.length) return message('Marque pelo menos um professor e um turno.');
+    configuration.teachers = configuration.teachers.filter(item => !ids.includes(item.id)).concat(ids.map(id => ({ id, shifts:selected })));
+    el('rtTeacherPicker').open = false;
     dirty();
   };
   el('rtAssignmentForm').onsubmit = event => {
