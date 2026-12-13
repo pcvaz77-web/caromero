@@ -63,6 +63,19 @@ test('modelo de novidades coloca link externo no corpo e preserva o botão aprov
     /message_too_long_for_whatsapp/);
 });
 
+test('modelo de comunicados usa texto variável, link opcional e capa padrão',()=>{
+  const notice={...template,name:'carometro_comunicados',
+    components:[{type:'HEADER',format:'IMAGE'},
+      {type:'BODY',text:'Olá! A equipe do Carômetro tem um comunicado sobre a plataforma: {{1}}. Se precisar de ajuda, responda a esta mensagem.'}]};
+  const content={...campaign,video_url:'https://youtu.be/2bA3mbJd5Ko',cover_url:null};
+  const parts=componentsFor(notice,content);
+  assert.equal(parts.length,2);
+  assert.equal(parts[0].parameters[0].image.link,
+    'https://sistemacarometro.com.br/carometro-icon-512.png');
+  assert.equal(parts[1].parameters[0].text,
+    `${content.message_body}\n\nLink: ${content.video_url}`);
+});
+
 test('recusa variáveis de modelo que o painel não preenche',()=>{
   const incompatible={...template,components:[{type:'BODY',text:'Olá {{1}}, {{2}}'}]};
   assert.equal(supported(incompatible),false);

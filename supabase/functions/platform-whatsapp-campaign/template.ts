@@ -6,12 +6,14 @@ export const bodyText = (template:Template) => String(template.components.find(c
 const defaultCover = 'https://sistemacarometro.com.br/carometro-icon-512.png'
 const defaultDestination = 'https://sistemacarometro.com.br/index.html'
 const approvedPrefix = 'https://sistemacarometro.com.br/'
+const flexibleBodyTemplates = new Set(['carometro_novidades','carometro_comunicados'])
 
 export function messageFor(template:Template,campaign:Campaign) {
-  const external = template.name==='carometro_novidades' && campaign.video_url &&
-    !campaign.video_url.startsWith(approvedPrefix)
-  const message = external && !campaign.message_body.includes(campaign.video_url)
-    ? `${campaign.message_body}\n\nLink: ${campaign.video_url}` : campaign.message_body
+  const link=campaign.video_url
+  const external = flexibleBodyTemplates.has(template.name) && link &&
+    (template.name==='carometro_comunicados' || !link.startsWith(approvedPrefix))
+  const message = external && link && !campaign.message_body.includes(link)
+    ? `${campaign.message_body}\n\nLink: ${link}` : campaign.message_body
   if (message.length>500) throw new Error('message_too_long_for_whatsapp')
   return message
 }
@@ -33,7 +35,7 @@ export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Re
   const header = template.components.find(c=>c.type==='HEADER')
   if (!header && campaign.cover_url) throw new Error('template_has_no_image_header')
   if (header) {
-    const cover = campaign.cover_url || (template.name==='carometro_novidades' ? defaultCover : '')
+    const cover = campaign.cover_url || (flexibleBodyTemplates.has(template.name) ? defaultCover : '')
     if (!/^https:\/\//.test(cover)) throw new Error('image_required')
     components.push({type:'header',parameters:[{type:'image',image:{link:cover}}]})
   }
@@ -58,7 +60,8 @@ export function componentsFor(template:Template,campaign:Campaign,buttonLinks:Re
       type:'payload',payload:/atend|equipe|suporte/i.test(String(button.text||''))?'carometro_attendant':'carometro_menu'
     }]})
   }
-  if (!dynamicIndexes.length && campaign.video_url && !buttons.some((b:any)=>b.type==='URL' && b.url===campaign.video_url)) {
+  if (!dynamicIndexes.length && campaign.video_url && !flexibleBodyTemplates.has(template.name) &&
+    !buttons.some((b:any)=>b.type==='URL' && b.url===campaign.video_url)) {
     throw new Error('template_has_no_matching_link')
   }
   return components

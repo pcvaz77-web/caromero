@@ -4,6 +4,7 @@ import type {Campaign,Template} from './template.ts'
 import {whatsappTransport} from '../_shared/platform-whatsapp-transport.ts'
 import {gupshupMessage,readGupshupTemplate} from './gupshup.ts'
 import type {GupshupTemplate} from './gupshup.ts'
+import {gupshupSessionMessage,recentSessionRecipients,sessionContent,sessionMessage,sessionWindowMs} from './session.ts'
 
 const allowedOrigins = () => (Deno.env.get('ALLOWED_ORIGINS') ?? '').split(',').map(s => s.trim()).filter(Boolean)
 const cors = (request:Request) => {
@@ -68,7 +69,7 @@ async function audience(admin:any,campaign:Campaign):Promise<Recipient[]> {
   if (!schoolIds.length) return []
   const {data:schools,error:schoolsError} = await admin.from('schools').select('id,status').in('id',schoolIds)
   if (schoolsError) throw new Error('schools_lookup_failed')
-  const activeSchools = new Set((schools||[]).filter(s=>s.status==='active').map(s=>s.id))
+  const activeSchools = new Set((schools||[]).filter((s:any)=>s.status==='active').map((s:any)=>s.id))
   const userIds = [...new Set(relevant.filter(row=>activeSchools.has(row.school_id)).map(row=>row.user_id))]
   const recipients:Recipient[] = []
   for (let offset=0;offset<userIds.length;offset+=200) {
@@ -83,6 +84,24 @@ async function audience(admin:any,campaign:Campaign):Promise<Recipient[]> {
       recipients.push({userId:pref.user_id,phone:pref.whatsapp_e164})
   }
   return recipients
+}
+
+async function recentSessionAudience(admin:any,recipients:Recipient[]):Promise<Recipient[]> {
+  if (!recipients.length) return []
+  const phones=[...new Set(recipients.map(recipient=>recipient.phone))]
+  const now=Date.now()
+  const cutoff=new Date(now-sessionWindowMs).toISOString()
+  const events:{sender_e164:string,created_at:string}[]=[]
+  for (let offset=0;offset<10000;offset+=1000) {
+    const {data,error}=await admin.from('platform_whatsapp_bot_events')
+      .select('sender_e164,created_at').in('sender_e164',phones).gte('created_at',cutoff)
+      .order('created_at',{ascending:false}).range(offset,offset+999)
+    if (error) throw new Error('sessions_lookup_failed')
+    events.push(...(data||[]))
+    if ((data||[]).length<1000) break
+    if (offset===9000) throw new Error('sessions_too_large')
+  }
+  return recentSessionRecipients(recipients,events,now)
 }
 
 Deno.serve(async request => {
@@ -101,18 +120,23 @@ Deno.serve(async request => {
   ])
   if (!user || ownerError || isOwner!==true) return reply(request,{ok:false,code:'owner_required'},403)
   const body = await request.json().catch(()=>null)
-  if (!body || !['templates','preview','send'].includes(body.action)) return reply(request,{ok:false,code:'invalid_request'},400)
+  if (!body || !['templates','preview','send','preview_session','send_session'].includes(body.action))
+    return reply(request,{ok:false,code:'invalid_request'},400)
   const config = metaConfig()
   if (!config) return reply(request,{ok:false,code:'meta_not_connected'},503)
-  let templates:Template[]
-  try { templates=(await metaTemplates(config)).filter(supported) }
-  catch { return reply(request,{ok:false,code:'meta_templates_unavailable'},502) }
+  const isSession=body.action==='preview_session' || body.action==='send_session'
+  let templates:Template[]=[]
+  if (!isSession) {
+    try { templates=(await metaTemplates(config)).filter(supported) }
+    catch { return reply(request,{ok:false,code:'meta_templates_unavailable'},502) }
+  }
   if (body.action==='templates') return reply(request,{ok:true,templates:templates.map(t=>({
     name:t.name,language:t.language,category:t.category,body:bodyText(t),
     imageRequired:t.components.some(c=>c.type==='HEADER'),
     buttons:t.components.find(c=>c.type==='BUTTONS')?.buttons ?? []
   }))})
-  if (typeof body.campaignId!=='string' || typeof body.templateName!=='string' || typeof body.language!=='string')
+  if (typeof body.campaignId!=='string' ||
+    (!isSession && (typeof body.templateName!=='string' || typeof body.language!=='string')))
     return reply(request,{ok:false,code:'invalid_request'},400)
   if (body.buttonLinks != null && (typeof body.buttonLinks!=='object' || Array.isArray(body.buttonLinks) ||
     Object.keys(body.buttonLinks).length>5 || Object.values(body.buttonLinks).some(value=>typeof value!=='string' || value.length>500)))
@@ -121,23 +145,32 @@ Deno.serve(async request => {
   const {data:campaign,error:campaignError}=await admin.from('platform_communication_campaigns')
     .select('*').eq('id',body.campaignId).maybeSingle()
   if (campaignError || !campaign) return reply(request,{ok:false,code:'campaign_not_found'},404)
-  const template=templates.find(t=>t.name===body.templateName && t.language===body.language)
-  if (!template) return reply(request,{ok:false,code:'template_not_approved'},409)
+  const template=isSession?null:templates.find(t=>t.name===body.templateName && t.language===body.language)
+  if (!isSession && !template) return reply(request,{ok:false,code:'template_not_approved'},409)
   let components:any[],recipients:Recipient[]
+  let totalAudience=0
   try {
-    components=componentsFor(template,campaign as Campaign,body.buttonLinks||{})
+    components=isSession?[{type:'session',...sessionContent(campaign as Campaign)}]:
+      componentsFor(template!,campaign as Campaign,body.buttonLinks||{})
     recipients=await audience(admin,campaign as Campaign)
+    totalAudience=recipients.length
+    if (isSession) recipients=await recentSessionAudience(admin,recipients)
   } catch(error) { return reply(request,{ok:false,code:String((error as Error).message)},400) }
   const {data:run}=await admin.from('platform_communication_whatsapp_runs')
     .select('id').eq('campaign_id',campaign.id).maybeSingle()
   if (run) return reply(request,{ok:false,code:'campaign_already_sent_to_whatsapp'},409)
-  if (body.action==='preview') return reply(request,{ok:true,eligible:recipients.length,
-    category:template.category,templateBody:bodyText(template),components})
+  if (body.action==='preview' || body.action==='preview_session') return reply(request,{
+    ok:true,mode:isSession?'session':'template',eligible:recipients.length,
+    totalAudience,excluded:totalAudience-recipients.length,
+    category:isSession?'SESSION':template!.category,
+    templateBody:isSession?null:bodyText(template!),components})
   if (!recipients.length) return reply(request,{ok:false,code:'no_opted_in_recipients'},400)
   if (recipients.length>100) return reply(request,{ok:false,code:'audience_limit_100'},400)
   const {data:reservation,error:reserveError}=await admin.from('platform_communication_whatsapp_runs')
-    .insert({campaign_id:campaign.id,template_name:template.name,template_language:template.language,
-      template_category:template.category,template_components:components,audience_count:recipients.length})
+    .insert({campaign_id:campaign.id,template_name:isSession?'session_text':template!.name,
+      template_language:isSession?'pt_BR':template!.language,
+      template_category:isSession?'SESSION':template!.category,
+      template_components:components,audience_count:recipients.length})
     .select('id').single()
   if (reserveError || !reservation) return reply(request,{ok:false,code:'campaign_already_started'},409)
   let submitted=0,failed=0,skipped=0
@@ -156,14 +189,17 @@ Deno.serve(async request => {
     }
     try {
       const response=config.provider==='gupshup'
-        ?await fetch(`${config.baseUrl}/wa/api/v1/template/msg`,{method:'POST',
+        ?await fetch(`${config.baseUrl}/wa/api/v1/${isSession?'msg':'template/msg'}`,{method:'POST',
           headers:{apikey:config.token,'Content-Type':'application/x-www-form-urlencoded'},
-          body:gupshupMessage(template as GupshupTemplate,campaign as Campaign,
-            recipient.phone,config.source,config.appName,body.buttonLinks||{})})
+          body:isSession?gupshupSessionMessage(campaign as Campaign,
+            recipient.phone,config.source,config.appName):
+            gupshupMessage(template as GupshupTemplate,campaign as Campaign,
+              recipient.phone,config.source,config.appName,body.buttonLinks||{})})
         :await fetch(`${config.baseUrl}/${config.phoneId}/messages`,{
           method:'POST',headers:{Authorization:`Bearer ${config.token}`,'Content-Type':'application/json'},
-          body:JSON.stringify({messaging_product:'whatsapp',to:recipient.phone.replace('+',''),type:'template',
-            template:{name:template.name,language:{code:template.language},components}})
+          body:JSON.stringify(isSession?sessionMessage(campaign as Campaign,recipient.phone.replace('+','')):
+            {messaging_product:'whatsapp',to:recipient.phone.replace('+',''),type:'template',
+              template:{name:template!.name,language:{code:template!.language},components}})
         })
       const result=await response.json().catch(()=>null)
       const messageId=config.provider==='gupshup'?result?.messageId:result?.messages?.[0]?.id
