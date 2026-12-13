@@ -12,17 +12,13 @@ document.addEventListener('DOMContentLoaded',async()=>{
     by('resultSymbol').classList.toggle('hidden',!success);status('');
   };
   const chosen=kind=>current?.[kind]?.id||selected[kind];
-  const schedule=item=>item.weekday&&item.start&&item.end?`${['','Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'][Number(item.weekday)]} · ${String(item.start).slice(0,5)}–${String(item.end).slice(0,5)}`:'Horário não informado';
-  const conflicts=(a,b)=>a?.weekday&&b?.weekday&&a.start&&a.end&&b.start&&b.end&&Number(a.weekday)===Number(b.weekday)&&a.start<b.end&&b.start<a.end;
-  const itemFor=kind=>current?.[kind]||options.find(item=>item.id===selected[kind]);
   function renderKind(kind,id){
     const existing=current?.[kind];
-    if(existing){by(id).innerHTML=`<article class="activity-option current"><h4>${esc(existing.title)}</h4><small>${esc(schedule(existing))} · Já registrado pela escola.</small></article>`;return;}
+    if(existing){by(id).innerHTML=`<article class="activity-option current"><h4>${esc(existing.title)}</h4><small>Já registrado pela escola.</small></article>`;return;}
     const list=options.filter(item=>item.kind===kind);
-    by(id).innerHTML=list.map(item=>{const overlap=conflicts(item,itemFor(kind==='eletiva'?'clube':'eletiva'));const unavailable=item.full||overlap;return `<article class="activity-option ${unavailable?'full':''} ${selected[kind]===item.id?'selected':''}"><h4>${esc(item.title)}</h4>${item.proposal?`<p>${esc(item.proposal)}</p>`:''}<small>${esc(schedule(item))} · ${overlap?'Horário coincide com a outra escolha':item.full?'Vagas esgotadas':`${Math.max(0,Number(item.seats)-Number(item.occupied))} vaga(s) disponível(is)`}</small><button type="button" data-kind="${kind}" data-id="${esc(item.id)}" ${unavailable?'disabled':''}>${unavailable?'Indisponível':selected[kind]===item.id?'Selecionado':'Escolher'}</button></article>`;}).join('')||'<p>Não há atividade disponível para sua turma. Procure a coordenação.</p>';
+    by(id).innerHTML=list.map(item=>{const unavailable=item.full;return `<article class="activity-option ${unavailable?'full':''} ${selected[kind]===item.id?'selected':''}"><h4>${esc(item.title)}</h4>${item.proposal?`<p>${esc(item.proposal)}</p>`:''}<small>${item.full?'Vagas esgotadas':`${Math.max(0,Number(item.seats)-Number(item.occupied))} vaga(s) disponível(is)`}</small><button type="button" data-kind="${kind}" data-id="${esc(item.id)}" ${unavailable?'disabled':''}>${unavailable?'Indisponível':selected[kind]===item.id?'Selecionado':'Escolher'}</button></article>`;}).join('')||'<p>Não há atividade disponível para sua turma. Procure a coordenação.</p>';
   }
   function renderOptions(){
-    if(conflicts(itemFor('eletiva'),itemFor('clube'))){if(!current.clube)delete selected.clube;else if(!current.eletiva)delete selected.eletiva;}
     renderKind('eletiva','electiveOptions');renderKind('clube','clubOptions');
     by('reviewButton').disabled=!(chosen('eletiva')&&chosen('clube'));
   }
@@ -81,7 +77,6 @@ document.addEventListener('DOMContentLoaded',async()=>{
     }
     by('confirmLayer').classList.add('hidden');
     if(data?.status==='full'){await verify();status('Uma atividade ficou sem vagas. Escolha outra opção disponível.');return;}
-    if(data?.status==='schedule_conflict'){await verify();status('Os horários dessas atividades coincidem. Escolha outra combinação.');return;}
     if(data?.status==='already_chosen'){await verify();status('Já existe uma escolha registrada para esta etapa. Confira as opções exibidas ou procure a escola.');return;}
     status('Este link ou alguma atividade não está mais disponível. Procure a escola.');
   };

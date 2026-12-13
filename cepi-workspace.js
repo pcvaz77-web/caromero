@@ -1544,7 +1544,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const subset = groups.filter(item=>item.kind===section);
     const deletable = ['clube','eletiva'].includes(section);
     $('cepiWorkspaceContent').innerHTML = `<div class="cepi-workspace-list">${subset.map(group=>{ const classNames=groupClasses.filter(item=>item.group_id===group.id).map(item=>labelClass(item.class_id)); const count=groupStudents.filter(item=>item.group_id===group.id).length; const teacher=groupTeachers.find(item=>item.user_id===group.responsible_user_id); return `<article class="cepi-workspace-item"><h4>${esc(group.title)}</h4><p>${group.academic_year}${group.semester?` · ${group.semester}º semestre`:''} · ${group.active?'Ativo':'Encerrado'} · ${count}${group.seats?`/${group.seats}`:''} participantes${classNames.length?` · ${esc(classNames.join(', '))}`:''}</p>${['clube','eletiva'].includes(section)&&manager()?`<p>Professor responsável: <strong>${esc(teacher?.full_name||(group.responsible_user_id?'Usuário indisponível':'Não definido'))}</strong></p>`:''}<div class="cepi-workspace-actions">${actionButton('Ver participantes','members',group.id)}${manager()?actionButton('Editar','edit-group',group.id):''}${manager()&&deletable?actionButton(`Excluir ${section}`,'delete-group',group.id):''}</div></article>`;}).join('') || `<div class="cepi-empty">Nenhum registro em ${esc(groupLabel(section))}.</div>`}</div>`;
-    if(deletable&&manager()){
+    if(deletable&&manager()&&groups.some(item=>item.kind==='eletiva')&&groups.some(item=>item.kind==='clube')){
       const launch=document.createElement('button');launch.type='button';launch.className='cepi-group-choice-launch';
       launch.textContent='Link para escolher Eletiva e Clube';
       launch.onclick=()=>document.dispatchEvent(new Event('carometro:open-group-choice'));
@@ -1664,14 +1664,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const studentFieldset=form.querySelectorAll('fieldset')[1];
     const choiceFieldset=document.createElement('fieldset');
     choiceFieldset.className='cepi-group-choice-mode';
-    choiceFieldset.innerHTML=`<legend>Como os alunos entram?</legend><label><input type="radio" name="choice_mode" value="manual" ${value.choice_mode!=='student'?'checked':''}> A escola escolhe os alunos manualmente</label><label><input type="radio" name="choice_mode" value="student" ${value.choice_mode==='student'?'checked':''}> Os alunos escolhem pelo link</label><small>A distribuição manual continua disponível em Ver participantes. Para criar o link, cadastre uma Eletiva e um Clube do mesmo semestre.</small>`;
+    choiceFieldset.innerHTML=`<legend>Como os alunos entram?</legend><label><input type="radio" name="choice_mode" value="manual" ${value.choice_mode!=='student'?'checked':''}> A escola escolhe os alunos manualmente</label><label><input type="radio" name="choice_mode" value="student" ${value.choice_mode==='student'?'checked':''}> Os alunos escolhem pelo link</label><small class="cepi-group-link-help">Selecione as turmas e o semestre e salve a atividade. Depois de cadastrar ao menos uma Eletiva e um Clube, abra “Link para escolher Eletiva e Clube” para definir as vagas e gerar o link ou QR Code.</small>`;
     studentFieldset.before(choiceFieldset);
-    const scheduleFields=document.createElement('div');scheduleFields.className='cepi-workspace-grid';
-    scheduleFields.innerHTML=`<label>Dia da semana<select name="choice_weekday"><option value="">Selecione</option>${['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'].map((day,index)=>`<option value="${index+1}" ${Number(value.choice_weekday)===index+1?'selected':''}>${day}</option>`).join('')}</select></label><label>Início<input name="choice_start" type="time" value="${esc(value.choice_start||'')}"></label><label>Término<input name="choice_end" type="time" value="${esc(value.choice_end||'')}"></label>`;
-    choiceFieldset.after(scheduleFields);
     const refreshChoiceMode=()=>{
       const studentChoice=form.querySelector('[name=choice_mode]:checked')?.value==='student';
       studentFieldset.hidden=studentChoice;studentFieldset.style.display=studentChoice?'none':'';
+      choiceFieldset.querySelector('.cepi-group-link-help').hidden=!studentChoice;
+      form.querySelector('.cepi-group-heading p').textContent=studentChoice
+        ?'Escolha o responsável, o semestre e as turmas. Depois de salvar, configure as vagas e gere o link para os alunos.'
+        :'Escolha o responsável entre os usuários ativos desta escola, selecione as turmas e marque os estudantes participantes.';
       if(studentChoice)studentChecks.filter(input=>!input.disabled).forEach(input=>{input.checked=false;});
     };
     choiceFieldset.onchange=refreshChoiceMode;refreshChoiceMode();
@@ -1729,15 +1730,13 @@ document.addEventListener('DOMContentLoaded', () => {
       if(group&&selectedClasses.some(id=>!targetClasses.includes(id))){message('Para preservar o histórico, encerre os vínculos antes de retirar uma turma do público alvo.');return;}
       const responsibleUserId=String(data.get('responsible_user_id')||'');
       if(!groupTeachers.some(item=>item.user_id===responsibleUserId)){message('Selecione um usuário ativo desta escola.');return;}
-      if(data.get('choice_mode')==='student'&&(!data.get('semester')||!data.get('choice_weekday')||!data.get('choice_start')||!data.get('choice_end')||data.get('choice_start')>=data.get('choice_end'))){message('Para a escolha pelo link, informe semestre, dia e horário válidos.');return;}
+      if(data.get('choice_mode')==='student'&&!data.get('semester')){message('Para a escolha pelo link, informe o semestre.');return;}
       const leaderId=String(data.get('leader_student_id')||''),coleaderId=String(data.get('coleader_student_id')||'');
       if(leaderId&&leaderId===coleaderId){message('Líder e co-líder precisam ser estudantes diferentes.');return;}
       const targetStudents=studentChecks.filter(input=>input.checked).map(input=>input.value);
       if(Number(data.get('seats'))>0&&targetStudents.length>Number(data.get('seats'))){message('O número de participantes excede as vagas.');return;}
       const payload={school_id:schoolId,kind:groupKind,title:String(data.get('title')).trim(),academic_year:Number(data.get('academic_year')),semester:data.get('semester')?Number(data.get('semester')):null,seats:data.get('seats')?Number(data.get('seats')):null,profile:group?.profile||null,responsible_user_id:responsibleUserId,proposal:data.get('proposal')||null,practices:data.get('practices')||null,culmination:data.get('culmination')||null,subjects:data.getAll('subjects').map(item=>String(item)),active:data.has('active')};
       payload.choice_mode=String(data.get('choice_mode')||'manual');
-      payload.choice_weekday=data.get('choice_weekday')?Number(data.get('choice_weekday')):null;
-      payload.choice_start=data.get('choice_start')||null;payload.choice_end=data.get('choice_end')||null;
       if(isClub){payload.leader_student_id=leaderId||null;payload.coleader_student_id=coleaderId||null;}
       const save=group?await db.from('cepi_groups').update(payload).eq('school_id',schoolId).eq('id',group.id).select('id').single():await db.from('cepi_groups').insert({...payload,created_by:userId}).select('id').single();
       if(save.error)return fail(save.error);

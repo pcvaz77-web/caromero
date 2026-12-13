@@ -2,7 +2,6 @@ document.addEventListener('DOMContentLoaded',()=>{
   const esc=value=>{const node=document.createElement('span');node.textContent=String(value??'');return node.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;');};
   const schoolId=()=>window.getActiveSchoolId?.();
   const stageName=stage=>stage==='medio'?'Ensino Médio':'Ensino Fundamental';
-  const schedule=group=>group.weekday&&group.start&&group.end?`${['','Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'][Number(group.weekday)]} · ${String(group.start).slice(0,5)}–${String(group.end).slice(0,5)}`:'Horário não informado';
   const linkUrl=token=>`${location.origin}/escolha-atividades/${encodeURIComponent(token)}`;
   const style=document.createElement('style');
   style.textContent=`
@@ -13,7 +12,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     .cepi-group-choice-mode{display:grid;gap:10px;padding:15px;border:1px solid #cbd9ee;border-radius:12px;background:linear-gradient(120deg,#f4f8ff,#f7f4ff)}
     .cepi-group-choice-mode label{display:flex!important;align-items:center;gap:9px;padding:10px;border-radius:9px;background:#fff}.cepi-group-choice-mode input{width:18px!important;min-height:18px!important;accent-color:#366bd0}
     .cepi-group-choice-mode small{color:#425675;font-weight:500}
-    #cepiGroupChoiceModal{z-index:250}#cepiGroupChoiceModal .cgc-dialog{width:min(900px,calc(100vw - 22px));max-height:92dvh;display:flex;flex-direction:column}
+    #cepiGroupChoiceModal{z-index:300!important}#cepiGroupChoiceModal .cgc-dialog{width:min(900px,calc(100vw - 22px));max-height:92dvh;display:flex;flex-direction:column}
     #cepiGroupChoiceModal .cgc-body{padding:18px;overflow:auto;display:grid;gap:17px}.cgc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     .cgc-field{display:grid;gap:6px;font-weight:750;color:#21395b}.cgc-field input,.cgc-field select{width:100%;min-height:42px;padding:8px 10px;border:1px solid #b9cae8;border-radius:10px;background:#fff;color:#182f50}
     .cgc-picker{border:1px solid #cbd9ee;border-radius:12px;overflow:hidden;background:#fff}.cgc-picker summary{cursor:pointer;padding:12px 15px;background:linear-gradient(120deg,#1e4d82,#5154a9);color:#fff;font-weight:800}
@@ -46,7 +45,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       by(id).innerHTML=groups.length?groups.map(g=>{
         const suggested=Math.max(Number(g.occupied)||0,allocation.get(g.id)||0,1);
-        return `<div class="cgc-activity"><input type="checkbox" data-group="${esc(g.id)}" checked aria-label="Selecionar ${esc(g.title)}"><div><b>${esc(g.title)}</b><small>${esc(schedule(g))} · ${g.occupied} participante(s) atual(is)${g.seats?' · '+g.seats+' vaga(s) cadastrada(s)':''}</small></div><label class="cgc-field">Vagas<input type="number" min="${Math.max(1,Number(g.occupied)||0)}" max="999" step="1" value="${g.seats||suggested}" data-seats="${esc(g.id)}" data-auto="${g.seats?'false':'true'}" aria-label="Vagas de ${esc(g.title)}"></label></div>`;
+        return `<div class="cgc-activity"><input type="checkbox" data-group="${esc(g.id)}" checked aria-label="Selecionar ${esc(g.title)}"><div><b>${esc(g.title)}</b><small>${g.occupied} participante(s) atual(is)${g.seats?' · '+g.seats+' vaga(s) cadastrada(s)':''}</small></div><label class="cgc-field">Vagas<input type="number" min="${Math.max(1,Number(g.occupied)||0)}" max="999" step="1" value="${g.seats||suggested}" data-seats="${esc(g.id)}" data-auto="${g.seats?'false':'true'}" aria-label="Vagas de ${esc(g.title)}"></label></div>`;
       }).join(''):'<p class="cgc-hint">Cadastre uma atividade deste semestre, marque “Os alunos escolhem pelo link” e vincule uma turma desta etapa.</p>';
     }
   }
