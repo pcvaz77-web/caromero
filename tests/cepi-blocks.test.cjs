@@ -6,7 +6,24 @@ const {test} = require('node:test');
 
 const context = {window:{}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','cepi-blocks.js'),'utf8'),context);
-const {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,summarize,ranking,stageForClassName} = context.window.CepiBlocks;
+const {plan,enemPlan,enemModel,examPlan,subjectForNumber,subjectRange,nextSubjectNumber,subjectCapacity,title,displayTitle,instructions,summarize,ranking,stageForClassName,secondCall} = context.window.CepiBlocks;
+
+test('segunda chamada embaralha dentro de cada disciplina sem separar resposta e questão', () => {
+  const original=[
+    ...Array.from({length:3},(_,i)=>({id:`historia-${i}`,number:i+1,subject:'História',correct_answer:String(i+1)})),
+    ...Array.from({length:3},(_,i)=>({id:`arte-${i}`,number:i+4,subject:'Arte',correct_answer:String(i+4)}))
+  ];
+  const shuffled=secondCall(original,()=>0.999);
+  assert.deepEqual(Array.from(shuffled,q=>q.number),original.map(q=>q.number));
+  assert.deepEqual(Array.from(shuffled,q=>q.subject),original.map(q=>q.subject));
+  for(const subject of ['História','Arte']){
+    const before=original.filter(q=>q.subject===subject);
+    const after=shuffled.filter(q=>q.subject===subject);
+    assert.notDeepEqual(Array.from(after,q=>q.id),before.map(q=>q.id));
+    for(const row of after)assert.equal(row.correct_answer,original.find(q=>q.id===row.id).correct_answer);
+  }
+  assert.deepEqual(Array.from(secondCall(original),q=>q.id),Array.from(secondCall(original),q=>q.id));
+});
 
 test('cada disciplina de um bloco ocupa sua faixa mesmo quando professores começam fora de ordem', () => {
   const exam={id:'bloco-6',kind:'bloco',stage:'medio',block_number:6,subject_plan:plan('medio',6),question_count:30};
