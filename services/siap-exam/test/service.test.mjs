@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { ExamSession, limitedJson, recognize } from '../worker.mjs';
+import worker, { ExamSession, limitedJson, recognize, cepiCardCode } from '../worker.mjs';
+import sheets from '../../../cepi-answer-sheets.js';
 class Storage {
   map=new Map(); alarmTime=null;
   async get(k){return structuredClone(this.map.get(k));} async put(k,v){this.map.set(k,structuredClone(v));}
@@ -13,6 +14,24 @@ function room() {
   return {storage,object,call};
 }
 const image='data:image/jpeg;base64,/9j/AAAA';
+test('QR do cartão identifica somente aluno da prova, turma e chamada abertas',async()=>{
+  const scope={schoolId:crypto.randomUUID(),testId:crypto.randomUUID(),classId:crypto.randomUUID(),callNumber:2,versionId:crypto.randomUUID()};
+  const studentId=crypto.randomUUID(),otherId=crypto.randomUUID();
+  const r=room(),init=await r.call('init',{context:'BLOCO FICTÍCIO',sessionId:crypto.randomUUID(),mobileWorkflow:true,cepiMeta:{...scope,examType:'bloco',secondCallVersionId:scope.versionId}});
+  const key={firstQuestion:1,alphabet:'ABCD',answers:['A'],ranges:[{subject:'História',from:1,to:1}]};
+  await r.call('key',{key},init.desktop);
+  await r.call('roster',{roster:[{id:studentId,name:'ALUNO FICTÍCIO'},{id:otherId,name:'OUTRO ALUNO'}],binding:`${scope.schoolId}:${scope.testId}:${scope.classId}`},init.desktop);
+  const code=sheets.cardCode({studentId,testId:scope.testId,classId:scope.classId,callNumber:2,versionId:scope.versionId});
+  assert.equal(code,cepiCardCode(scope,studentId));
+  assert.equal((await r.call('status',{},init.mobile)).cardQrAvailable,true);
+  assert.deepEqual((await r.call('card-student',{code},init.mobile)).student,{id:studentId,name:'ALUNO FICTÍCIO'});
+  assert.match((await r.call('card-student',{code:sheets.cardCode({studentId,testId:scope.testId,classId:scope.classId})},init.mobile)).error,/não pertence/);
+  assert.match((await r.call('card-student',{code:sheets.cardCode({studentId,testId:crypto.randomUUID(),classId:scope.classId,callNumber:2,versionId:scope.versionId})},init.mobile)).error,/não pertence/);
+  assert.match((await r.call('upload',{id:crypto.randomUUID(),kind:'student',studentId:otherId,cardCode:code,image},init.mobile)).error,/não correspondem/);
+  const captureId=crypto.randomUUID();
+  assert.equal((await r.call('upload',{id:captureId,kind:'student',studentId,cardCode:code,image},init.mobile)).status,200);
+  const item=await r.storage.get('item:'+captureId);assert.equal(item.cardIdentified,true);
+});
 test('QR de crédito: gerar não ativa; somente celular sinaliza leitura e computador valida o vínculo',async()=>{
  const r=room(),init=await r.call('init',{context:'TESTE',sessionId:crypto.randomUUID(),block:{year:'2026',term:'3',assessment:'Ciclo1 - MAT'}});
  let status=await r.call('status',{},init.desktop);assert.equal(status.scanRequested,false);assert.equal(status.active,false);

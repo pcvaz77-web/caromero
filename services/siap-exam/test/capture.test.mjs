@@ -147,6 +147,37 @@ test('fluxo do celular: gabarito, aluno antes da foto, resultado e confirmação
  assert.equal(a.w.document.getElementById('student-select').querySelector('option[value="aluno2"]').textContent,'OUTRO ALUNO');
  }finally{a.dom.window.close();}
 });
+test('modo QR identifica qualquer cartão antes de enviar a leitura das bolinhas',async()=>{
+ const a=await setup();try{
+  const code='CM1.CARTAO-FICTICIO',student={id:'aluno1',name:'ALUNO FICTÍCIO'};
+  a.remote.mobileWorkflow=true;a.remote.cardQrAvailable=true;
+  a.remote.key={firstQuestion:1,alphabet:'ABCD',answers:['A'],ranges:[{subject:'História',from:1,to:1}]};
+  a.remote.roster=[student];
+  a.w.fetch=async(url,options)=>{
+    if(url.endsWith('/status'))return {ok:true,json:async()=>a.remote};
+    if(url.endsWith('/card-student'))return {ok:true,json:async()=>({ok:true,student})};
+    if(url.endsWith('/upload'))a.uploads.push(JSON.parse(options.body));
+    return {ok:true,json:async()=>({ok:true})};
+  };
+  await a.timers.splice(a.timers.findIndex(fn=>fn.name==='poll'),1)[0]();await settle();
+  a.w.document.getElementById('mode-qr').click();
+  assert.equal(a.w.document.getElementById('student-name-choice').hidden,true);
+  assert.equal(a.w.document.getElementById('camera').disabled,false);
+  a.w.BarcodeDetector=class{async detect(){return [{rawValue:code}];}};
+  const video=a.w.document.getElementById('video');Object.defineProperty(video,'videoHeight',{value:100});
+  a.w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+  a.w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,AAAA';
+  a.w.document.getElementById('read-card-qr').click();await settle();
+  a.w.document.getElementById('snap').click();await settle();
+  assert.match(a.w.document.getElementById('identified-student').textContent,/ALUNO FICTÍCIO/);
+  assert.equal(a.w.document.getElementById('camera-view').hidden,true);
+  a.w.document.getElementById('read-card-answers').click();await settle();
+  a.w.document.getElementById('snap').click();await settle();
+  assert.equal(a.uploads.length,1);
+  assert.equal(a.uploads[0].studentId,student.id);
+  assert.equal(a.uploads[0].cardCode,code);
+ }finally{a.dom.window.close();}
+});
 test('falha do gabarito aparece sobre a câmera e permite nova leitura',async()=>{
  const a=await setup();try{
  a.remote.mobileWorkflow=true;a.remote.assessment={subject:'Arte',total:7};

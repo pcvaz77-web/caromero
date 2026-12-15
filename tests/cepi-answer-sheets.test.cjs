@@ -60,6 +60,23 @@ test('nomes vêm apenas dos alunos ativos da escola e turma selecionadas',()=>{
   assert.deepEqual(sheets.nominalCards([], {schoolId:'escola-1',classId:'turma-1',unnamedCount:1}),[{unnamed:true}]);
   assert.throws(()=>sheets.nominalCards([], {schoolId:'escola-1',classId:'turma-1',unnamedCount:0}),/1 a 600/);
 });
+test('cartões nominais têm QR individual da prova, turma e chamada; avulsos ficam sem QR',()=>{
+  const schoolId='11111111-1111-4111-8111-111111111111';
+  const classId='22222222-2222-4222-8222-222222222222';
+  const testId='33333333-3333-4333-8333-333333333333';
+  const versionId='44444444-4444-4444-8444-444444444444';
+  const student={id:'55555555-5555-4555-8555-555555555555',school_id:schoolId,class_id:classId,full_name:'ANA TESTE',enrollment_status:'active'};
+  const first=sheets.nominalCards([student],{schoolId,classId,testId,unnamedCount:1});
+  const second=sheets.nominalCards([student],{schoolId,classId,testId,callNumber:2,versionId,unnamedCount:1});
+  assert.match(first[0].cardCode,/^CM1\./);
+  assert.notEqual(first[0].cardCode,second[0].cardCode);
+  assert.equal(first[1].cardCode,undefined);
+  const {exam,questions}=fixture();
+  const html=sheets.studentHtml(sheets.prepare(exam,questions),'Escola Exemplo',[{...first[0],qrSvg:'<svg aria-label="QR de teste"></svg>'},first[1]],'6A');
+  assert.equal((html.match(/class="student-qr"/g)||[]).length,1);
+  assert.equal((html.match(/class="answer-row"/g)||[]).length,30);
+  assert.match(html,/Preencha uma bolinha em cada questão/);
+});
 
 test('gabarito oficial usa as respostas salvas, na ordem, com acesso separado',()=>{
   const {exam,questions}=fixture(15);

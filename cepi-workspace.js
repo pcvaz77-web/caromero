@@ -1002,7 +1002,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!roster.length)throw new Error(emptyClassMessage(classId));
         students=students.filter(student=>student.class_id!==classId||student.enrollment_status!=='active').concat(currentStudents.data);
         const subjectMap=[...new Set(prepared.rows.map(row=>row.subject))].map(subject=>({subject,numbers:prepared.rows.filter(row=>row.subject===subject).map(row=>row.number)}));
-        const cepiMeta={schoolId,testId:id,secondCallVersionId:versionId||null,callNumber,schoolName:examHeader?.school_name||'',className:labelClass(classId),academicYear:test.academic_year,bimester:test.bimester,stage:test.stage,examType:test.kind==='bloco'?'bloco':window.CepiBlocks.enemModel(test)?'enem':test.kind,blockNumber:test.block_number,subjectMap};
+        const cepiMeta={schoolId,testId:id,classId,secondCallVersionId:versionId||null,callNumber,schoolName:examHeader?.school_name||'',className:labelClass(classId),academicYear:test.academic_year,bimester:test.bimester,stage:test.stage,examType:test.kind==='bloco'?'bloco':window.CepiBlocks.enemModel(test)?'enem':test.kind,blockNumber:test.block_number,subjectMap};
         const created=await correctionApi('create',{context:`${displayTitle(test.title)} · ${labelClass(classId)} · ${test.question_count} questões`,mobileWorkflow:true,cepiMeta});
         room=created;
         const session={room,schoolId,testId:id,classId,versionId,callNumber,prepared,meta:cepiMeta,saved:new Set(),lastStatus:null,heartbeatAt:Date.now()};
@@ -1445,7 +1445,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const roster=await fetchAll(()=>db.from('students').select('id,school_id,full_name,class_id,enrollment_status').eq('school_id',requestedSchool).eq('class_id',quantity.classId).eq('enrollment_status','active').order('full_name').order('id'));
         if(roster.error)throw roster.error;
         if(!ensureContext()||schoolId!==requestedSchool)throw new Error('A escola ativa mudou. Abra Meu CEPI novamente.');
-        studentCards=window.CepiAnswerSheets.nominalCards(roster.data||[],{schoolId:requestedSchool,classId:quantity.classId,unnamedCount:quantity.unnamedCount});
+        studentCards=window.CepiAnswerSheets.nominalCards(roster.data||[],{schoolId:requestedSchool,classId:quantity.classId,unnamedCount:quantity.unnamedCount,testId:test.kind==='bloco'?id:null,callNumber:versionId?2:1,versionId});
+        studentCards=studentCards.map(card=>{
+          if(!card.cardCode)return card;
+          const code=qrcode(0,'M');code.addData(card.cardCode);code.make();
+          return {...card,qrSvg:code.createSvgTag({cellSize:4,margin:16,scalable:true})};
+        });
       } catch(error) {popup.close();fail(error);return;}
     }
     if(!await lockQuestionEditingForPrint(test,popup))return;

@@ -13,6 +13,12 @@ const readFailureCode = reason => /Limite de resposta da leitura/.test(reason) ?
   : /Inclua todas as questões|Confira a numeração|A numeração das questões|Quantidade de questões|Leitura inválida/.test(reason) ? 'validation'
   : 'unknown';
 const uuid = value => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || '');
+const cardUuid = value => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value || '');
+const compactCardUuid = value => {
+  if(!cardUuid(value))throw new Error('Identificador do cartão inválido.');
+  return btoa(String.fromCharCode(...String(value).replace(/-/g,'').match(/../g).map(byte=>parseInt(byte,16)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+};
+export const cepiCardCode = (scope,studentId) => ['CM1',compactCardUuid(studentId),compactCardUuid(scope.testId),compactCardUuid(scope.classId),String(scope.callNumber),scope.versionId?compactCardUuid(scope.versionId):'0'].join('.');
 export const digest = async value => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(v => v.toString(16).padStart(2, '0')).join('');
 const token = () => [...crypto.getRandomValues(new Uint8Array(32))].map(v => v.toString(16).padStart(2, '0')).join('');
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
@@ -112,7 +118,7 @@ export default {
         else {
           result = await env.EXAMS.get(env.EXAMS.idFromName(sessionId)).fetch(new Request('https://internal/init', { method: 'POST', body: JSON.stringify({ ...body, sessionId, accessMode:access.status, accessExpiresAt:access.expiresAt, usageProof:access.usageProof, usageOrigin:origin }) }));
         }
-      } else if (uuid(id) && ['heartbeat', 'status', 'upload', 'image', 'key', 'review', 'pause', 'close', 'retry', 'discard', 'mobile-key', 'mobile-review', 'mobile-image', 'mobile-retry', 'mobile-discard', 'roster'].includes(action)) {
+      } else if (uuid(id) && ['heartbeat', 'status', 'upload', 'image', 'key', 'review', 'pause', 'close', 'retry', 'discard', 'mobile-key', 'mobile-review', 'mobile-image', 'mobile-retry', 'mobile-discard', 'roster', 'card-student'].includes(action)) {
         if (!extension && ['heartbeat', 'key', 'review', 'pause', 'close', 'image', 'retry', 'discard', 'roster'].includes(action)) throw new Error('Operação exclusiva do computador.');
         result = await env.EXAMS.get(env.EXAMS.idFromName(id)).fetch(new Request(`https://internal/${action}`, {
           method: 'POST', headers: { 'X-Exam-Token': request.headers.get('X-Exam-Token') || '' }, body: JSON.stringify(body)
@@ -152,7 +158,10 @@ export class ExamSession {
           if (typeof body.context !== 'string' || body.context.length > 1000 || !body.context.trim()) throw new Error('Contexto inválido.');
           const desktop = token(), mobile = token();
           if(body.assessment && (typeof body.assessment.subject!=='string'||!body.assessment.subject.trim()||!Number.isInteger(body.assessment.total)||body.assessment.total<1||body.assessment.total>100)) throw new Error('Avaliação inválida.');
-          state = { accessMode:body.accessMode, block:body.block||null, scanRequested:false, activated:!body.block, assessment:body.assessment||null, sessionId: body.sessionId, context: body.context, desktop: await digest(desktop), mobile: await digest(mobile), expires: Math.min(Date.now() + TTL, body.accessExpiresAt ? Date.parse(body.accessExpiresAt) : Infinity), heartbeat: Date.now(), paused: false, items: [], key: null, mobileWorkflow: body.mobileWorkflow === true, roster: [], usageProof:body.usageProof||null, usageOrigin:body.usageOrigin||null };
+          const meta=body.cepiMeta;
+          const cardScope=body.mobileWorkflow===true&&meta?.examType==='bloco'&&cardUuid(meta.schoolId)&&cardUuid(meta.testId)&&cardUuid(meta.classId)&&[1,2].includes(Number(meta.callNumber))&&(!meta.secondCallVersionId||cardUuid(meta.secondCallVersionId))&&((Number(meta.callNumber)===2)===!!meta.secondCallVersionId)
+            ? {schoolId:meta.schoolId,testId:meta.testId,classId:meta.classId,callNumber:Number(meta.callNumber),versionId:meta.secondCallVersionId||null}:null;
+          state = { accessMode:body.accessMode, block:body.block||null, scanRequested:false, activated:!body.block, assessment:body.assessment||null, sessionId: body.sessionId, context: body.context, desktop: await digest(desktop), mobile: await digest(mobile), expires: Math.min(Date.now() + TTL, body.accessExpiresAt ? Date.parse(body.accessExpiresAt) : Infinity), heartbeat: Date.now(), paused: false, items: [], key: null, mobileWorkflow: body.mobileWorkflow === true, roster: [], cardScope, usageProof:body.usageProof||null, usageOrigin:body.usageOrigin||null };
           await this.storage.put('session', state); await this.storage.setAlarm(state.expires);
           return json({ ok: true, id: state.sessionId, desktop, mobile, expires: state.expires });
         }
@@ -160,7 +169,7 @@ export class ExamSession {
         const hash = await digest(request.headers.get('X-Exam-Token') || '');
         const desktop = hash === state.desktop;
         if (!desktop && hash !== state.mobile) return json({ error: 'Acesso inválido.' }, 401);
-        if (!desktop && !['status', 'upload', ...(state.mobileWorkflow ? ['mobile-key', 'mobile-review', 'mobile-image', 'mobile-retry', 'mobile-discard'] : [])].includes(action)) return json({ error: 'Operação não autorizada.' }, 403);
+        if (!desktop && !['status', 'upload', ...(state.mobileWorkflow ? ['mobile-key', 'mobile-review', 'mobile-image', 'mobile-retry', 'mobile-discard', 'card-student'] : [])].includes(action)) return json({ error: 'Operação não autorizada.' }, 403);
         if (action === 'heartbeat') { state.heartbeat = Date.now(); state.accessMode=body.accessMode; if(state.block) state.activated=body.activated===true; await this.storage.put('session', state); return json({ ok: true }); }
         if (action === 'close') { await this.storage.deleteAll(); await this.storage.deleteAlarm(); return json({ ok: true }); }
         if (action === 'pause') { state.paused = body.paused !== false; await this.storage.put('session', state); return json({ ok: true }); }
@@ -173,15 +182,24 @@ export class ExamSession {
           });
           if(new Set(roster.map(r=>r.id)).size!==roster.length) throw new Error('Lista repetida.');
           if(state.rosterBinding && state.rosterBinding !== body.binding) throw new Error('Outra turma. Inicie nova sessão.');
+          if(state.cardScope && body.binding!==`${state.cardScope.schoolId}:${state.cardScope.testId}:${state.cardScope.classId}`)throw new Error('A turma não corresponde à prova do QR Code.');
           state.rosterBinding=body.binding; state.roster=roster; await this.storage.put('session',state); return json({ok:true});
+        }
+        if(action==='card-student'){
+          if(!state.cardScope||!state.mobileWorkflow||!active||!state.key)throw new Error('Leitura por QR Code indisponível nesta sessão.');
+          if(typeof body.code!=='string'||body.code.length>160)throw new Error('QR Code do cartão inválido.');
+          const student=state.roster.find(item=>cardUuid(item.id)&&cepiCardCode(state.cardScope,item.id)===body.code);
+          if(!student)throw new Error('Este cartão não pertence à prova, turma ou chamada aberta.');
+          for(const id of state.items){const item=await this.storage.get('item:'+id);if(item?.review?.reviewed&&!item.discarded&&item.review.studentId===student.id)throw new Error('Este aluno já teve o cartão conferido nesta sessão.');}
+          return json({ok:true,student});
         }
         if (!desktop && ['mobile-key','mobile-review','mobile-retry','mobile-discard'].includes(action) && !active) return json({error:'Sessão pausada. Reconecte o computador para confirmar.'},409);
         if (action === 'status') {
           const items = await Promise.all(state.items.map(id => this.storage.get('item:' + id)));
           for(const item of items){if(item?.status==='processing'&&item.processingAt&&Date.now()-item.processingAt>120000){item.status='error';item.error='A leitura demorou mais de dois minutos e foi interrompida. Tente novamente ou informe o gabarito manualmente.';await this.storage.put('item:'+item.id,item);console.warn('exam_read_failed',{kind:item.kind,code:'stale_processing'});}}
           if(!desktop && state.block && !state.scanRequested) {state.scanRequested=true;await this.storage.put('session',state);}
-          return json({ ok: true, accessMode:state.accessMode, block:state.block, scanRequested:state.scanRequested, activated:state.activated, context: state.context, expires: state.expires, active, pauseReason: state.paused ? 'context' : !active ? 'connection' : '', assessment:state.assessment, mobileWorkflow: !!state.mobileWorkflow, roster: state.mobileWorkflow ? state.roster : undefined, key: desktop || state.mobileWorkflow ? state.key : !!state.key,
-            items: items.filter(Boolean).map(item => desktop ? { ...item, imageHash: undefined } : { id: item.id, kind: item.kind, status: item.status, error: item.error, ...(state.mobileWorkflow ? {result:item.result, review:item.review, selectedStudentId:item.selectedStudentId, discarded:item.discarded,timing:item.timing} : {}) }) });
+          return json({ ok: true, accessMode:state.accessMode, block:state.block, scanRequested:state.scanRequested, activated:state.activated, context: state.context, expires: state.expires, active, pauseReason: state.paused ? 'context' : !active ? 'connection' : '', assessment:state.assessment, mobileWorkflow: !!state.mobileWorkflow, cardQrAvailable:!!state.cardScope, roster: state.mobileWorkflow ? state.roster : undefined, key: desktop || state.mobileWorkflow ? state.key : !!state.key,
+            items: items.filter(Boolean).map(item => desktop ? { ...item, imageHash: undefined } : { id: item.id, kind: item.kind, status: item.status, error: item.error, ...(state.mobileWorkflow ? {result:item.result, review:item.review, selectedStudentId:item.selectedStudentId, cardIdentified:item.cardIdentified, discarded:item.discarded,timing:item.timing} : {}) }) });
         }
         if (action === 'key' || action === 'mobile-key') {
           const key = Core.validateKey(body.key);
@@ -201,11 +219,12 @@ export class ExamSession {
           if (typeof body.image !== 'string' || body.image.length > MAX_IMAGE || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(body.image)) throw new Error('Fotografe novamente em JPEG.');
           const imageHash = await digest(body.image);
           for (const id of state.items) { if ((await this.storage.get('item:' + id))?.imageHash === imageHash) return json({ error: 'Essa mesma foto já foi recebida.' }, 409); }
-          if (state.mobileWorkflow && body.kind==='student' && !body.studentId) throw new Error('Escolha o aluno no celular antes de fotografar.');
+          if (state.mobileWorkflow && body.kind==='student' && !body.studentId) throw new Error('Identifique o aluno antes de fotografar.');
           if (body.studentId && (!state.mobileWorkflow || !state.roster.some(r=>r.id===body.studentId))) throw new Error('Aluno não pertence à turma conectada.');
+          if(body.cardCode && (!state.cardScope||body.kind!=='student'||typeof body.cardCode!=='string'||body.cardCode!==cepiCardCode(state.cardScope,body.studentId)))throw new Error('QR Code e aluno não correspondem.');
           const chunks = Math.ceil(body.image.length / 50000);
           await Promise.all(Array.from({length:chunks},(_,i)=>this.storage.put(`photo:${body.id}:${i}`,body.image.slice(i*50000,(i+1)*50000))));
-          const item = { id: body.id, kind: body.kind, status: 'queued', queuedAt:Date.now(), chunks, imageHash, attempts: 0, selectedStudentId: body.kind==='student' ? (body.studentId || '') : '' };
+          const item = { id: body.id, kind: body.kind, status: 'queued', queuedAt:Date.now(), chunks, imageHash, attempts: 0, selectedStudentId: body.kind==='student' ? (body.studentId || '') : '', cardIdentified:!!body.cardCode };
           await this.storage.put('item:' + body.id, item);
           state.items.push(body.id); await this.storage.put('session', state);
           await this.storage.setAlarm(Date.now() + 100);
@@ -229,6 +248,7 @@ export class ExamSession {
           if (response.includes('?')) throw new Error('Resolva as dúvidas de leitura.');
           if (typeof body.studentId !== 'string' || body.studentId.length > 150 || !body.studentId) throw new Error('Selecione o aluno.');
           if (action === 'mobile-review' && !state.roster.some(r=>r.id===body.studentId)) throw new Error('Selecione um aluno da turma conectada.');
+          if (action === 'mobile-review' && item.cardIdentified && body.studentId!==item.selectedStudentId) throw new Error('O aluno identificado pelo QR Code não pode ser trocado nesta leitura.');
           if (action === 'mobile-review' && JSON.stringify(body.key)!==JSON.stringify(state.key)) throw new Error('O gabarito mudou. Confira o resultado atualizado.');
           item.review = { studentId: body.studentId, answers: response, reviewed: true };
           await this.storage.put('item:' + item.id, item); return json({ ok: true });

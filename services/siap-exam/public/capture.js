@@ -7,12 +7,14 @@
   history.replaceState(null, '', location.pathname);
   let stream, pendingImage = '', active = false, keyReady = false, uploading = false, stopped = false, opening = false, connectedOnce = false, cameraAttempt = 0;
   let scanWorker=null,scanTimer=null,assessment=null;
-  const outbox = []; let capturedStudentId = '', mobileWorkflow = false, currentKey = null, roster = [], keyDraftId = '', resultItem = null, focusedCapture = '', dismissed = new Set(); let capturedKind = '', sessionKnown = false, studentAutoSend = false, lastRemote = [];
+  const outbox = []; let capturedStudentId = '', capturedCardCode = '', mobileWorkflow = false, currentKey = null, roster = [], keyDraftId = '', resultItem = null, focusedCapture = '', dismissed = new Set(); let capturedKind = '', sessionKnown = false, studentAutoSend = false, lastRemote = [];
+  let cardQrAvailable=false, studentMode='name', identifiedCard=null, qrBusy=false, qrScanning=false, barcodeDetector=null;
+  const readingCardQr=()=>mobileWorkflow&&$('kind').value==='student'&&studentMode==='qr'&&!identifiedCard;
   const tell = message => { $('notice').textContent = message; };
   const canCapture = () => sessionKnown && !stopped;
   const setEnabled = () => {
     const disabled = !canCapture();
-    const needsStudent = mobileWorkflow && $('kind').value==='student' && !roster.some(r=>r.id===$('student-select').value);
+    const needsStudent = mobileWorkflow && $('kind').value==='student' && studentMode==='name' && !roster.some(r=>r.id===$('student-select').value);
     $('send').disabled = disabled || uploading; $('send').textContent = active ? 'Enviar esta foto' : 'Guardar foto e aguardar conexão';
     $('snap').disabled = disabled || needsStudent || document.body.classList.contains('camera-complete') || (mobileWorkflow && outbox.some(i=>i.id===focusedCapture && ['waiting','sending','received','queued','processing'].includes(i.status))); $('camera').disabled = disabled || needsStudent || opening;
     for (const id of ['file','native-file','native-camera','gallery']) $(id).disabled = disabled || needsStudent;
@@ -34,7 +36,8 @@
   }
   async function camera() {
     if (!canCapture() || opening) return;
-    if(mobileWorkflow && $('kind').value==='student' && !$('student-select').value){tell('Escolha o aluno antes de abrir a câmera.');$('student-select').focus();return;}
+    if(mobileWorkflow && $('kind').value==='student' && studentMode==='name' && !$('student-select').value){tell('Escolha o aluno antes de abrir a câmera.');$('student-select').focus();return;}
+    if(mobileWorkflow && $('kind').value==='student' && studentMode==='qr' && !cardQrAvailable){tell('Esta sessão não aceita leitura por QR Code do cartão.');return;}
     stopCamera(); const attempt = cameraAttempt; opening = true; setEnabled();
     $('native-camera').hidden = true; $('camera-status').textContent = 'Abrindo câmera… Autorize o acesso se solicitado.'; showCamera(true);
     tell('Aguardando a câmera. Se aparecer um pedido de permissão, toque em Permitir.');
@@ -54,7 +57,7 @@
         finally { video.removeEventListener('loadeddata', onReady); video.removeEventListener('resize', onReady); }
       }
       if (attempt !== cameraAttempt) return;
-      $('camera-status').textContent = mobileWorkflow?'Enquadre as marcações e mantenha o celular parado. A leitura começará automaticamente.':'Câmera pronta';$('snap').hidden = false;startAutomaticScan();tell(mobileWorkflow?'Enquadre as marcações. A captura é automática quando o cartão estiver estável.':'Câmera aberta. Enquadre a folha e toque em Fotografar folha.');
+      $('camera-status').textContent = readingCardQr()?'Enquadre o QR Code do cartão. A leitura começa automaticamente.':mobileWorkflow?'Enquadre as marcações e mantenha o celular parado. A leitura começará automaticamente.':'Câmera pronta';$('snap').hidden = false;startAutomaticScan();tell(readingCardQr()?'Aponte para o QR Code no cabeçalho do cartão.':mobileWorkflow?'Enquadre as marcações. A captura é automática quando o cartão estiver estável.':'Câmera aberta. Enquadre a folha e toque em Fotografar folha.');
     } catch (error) {
       if (attempt !== cameraAttempt) return;
       stopCamera();
@@ -64,6 +67,7 @@
     } finally { if (attempt === cameraAttempt) opening = false; setEnabled(); }
   }
   function startAutomaticScan(){
+    if(readingCardQr()){startQrScan();return;}
     if(!mobileWorkflow||!window.Worker)return;
     try { scanWorker?.terminate();scanWorker=new Worker('card-detector.js'); }
     catch { scanWorker=null;$('camera-status').textContent='Câmera pronta. Toque em Ler agora para fotografar.';return; }
@@ -80,6 +84,73 @@
     scanWorker.onerror=detectorFailed;
     scanTimer=setTimeout(takeFrame,450);
   }
+  async function decodeCardQr(canvas){
+    if('BarcodeDetector' in window){
+      try{
+        barcodeDetector ||= new BarcodeDetector({formats:['qr_code']});
+        const found=await barcodeDetector.detect(canvas);
+        if(found[0]?.rawValue)return found[0].rawValue;
+      }catch{barcodeDetector=null;}
+    }
+    if(typeof window.jsQR==='function'){
+      const pixels=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,canvas.width,canvas.height);
+      return window.jsQR(pixels.data,canvas.width,canvas.height,{inversionAttempts:'attemptBoth'})?.data||'';
+    }
+    return '';
+  }
+  async function verifyCardQr(code){
+    if(qrBusy)return;
+    qrBusy=true;const attempt=cameraAttempt;
+    try{
+      if(!code.startsWith('CM1.'))throw new Error('Este não é um QR Code de cartão-resposta do Meu CEPI.');
+      const result=await api('card-student',{code});
+      if(attempt!==cameraAttempt||studentMode!=='qr')return;
+      identifiedCard={code,student:result.student};
+      $('student-select').value=result.student.id;
+      stopCamera();
+      $('identified-student').textContent=result.student.name;
+      $('identified-card').hidden=false;
+      $('read-card-qr').textContent='Ler outro QR Code';
+      updateStep();setEnabled();
+      tell(`${result.student.name} identificado. Agora leia as bolinhas deste mesmo cartão.`);
+      $('identified-card').scrollIntoView?.({block:'center',behavior:'smooth'});
+    }catch(error){
+      tell(error.message);
+      if(!$('camera-view').hidden)$('camera-status').textContent=error.message;
+    }finally{qrBusy=false;}
+  }
+  async function scanQrFrame(){
+    if(qrScanning||qrBusy||!stream||!readingCardQr()||!$('video').videoWidth)return;
+    qrScanning=true;const attempt=cameraAttempt;
+    try{
+      const video=$('video'),scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));
+      const canvas=document.createElement('canvas');canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
+      canvas.getContext('2d',{willReadFrequently:true}).drawImage(video,0,0,canvas.width,canvas.height);
+      const code=await decodeCardQr(canvas);
+      if(code&&attempt===cameraAttempt)await verifyCardQr(code);
+    }catch(error){if(attempt===cameraAttempt)tell(error.message||'Não foi possível ler o QR Code.');}
+    finally{qrScanning=false;}
+  }
+  function startQrScan(){
+    const attempt=cameraAttempt;
+    const loop=async()=>{
+      if(attempt!==cameraAttempt||!stream||!readingCardQr())return;
+      await scanQrFrame();
+      if(attempt===cameraAttempt&&stream&&readingCardQr())scanTimer=setTimeout(loop,350);
+    };
+    scanTimer=setTimeout(loop,350);
+  }
+  async function readQrImage(image){
+    try{
+      const photo=new Image();photo.src=image;await photo.decode();
+      const scale=Math.min(1,1600/Math.max(photo.naturalWidth,photo.naturalHeight));
+      const canvas=document.createElement('canvas');canvas.width=Math.round(photo.naturalWidth*scale);canvas.height=Math.round(photo.naturalHeight*scale);
+      canvas.getContext('2d',{willReadFrequently:true}).drawImage(photo,0,0,canvas.width,canvas.height);
+      const code=await decodeCardQr(canvas);
+      if(!code)throw new Error('QR Code não encontrado. Aproxime o celular do cabeçalho e tente novamente.');
+      await verifyCardQr(code);
+    }catch(error){tell(error.message||'Não foi possível ler o QR Code.');}
+  }
   function resize(source, width, height) {
     const canvas = document.createElement('canvas'), scale = Math.min(1, 2200 / Math.max(width, height));
     canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
@@ -90,22 +161,23 @@
     return image;
   }
   function preview(image) {
-    if(mobileWorkflow && $('kind').value==='student' && !$('student-select').value){tell('Escolha o aluno antes de fotografar.');return;}
+    if(mobileWorkflow && $('kind').value==='student' && studentMode==='name' && !$('student-select').value){tell('Escolha o aluno antes de fotografar.');return;}
+    if(readingCardQr()){readQrImage(image);return;}
     if (outbox.filter(i => i.image).length >= 5) { tell('Há cinco fotos aguardando envio. Aguarde a conexão antes da próxima foto.'); $('camera-status').textContent = 'Fila cheia — aguarde o envio'; return; }
-    pendingImage = image; capturedKind = $('kind').value; capturedStudentId = $('student-select').value;
+    pendingImage = image; capturedKind = $('kind').value; capturedStudentId = studentMode==='qr'&&identifiedCard?identifiedCard.student.id:$('student-select').value; capturedCardCode=studentMode==='qr'&&identifiedCard?identifiedCard.code:'';
     if (mobileWorkflow) { $('camera-photo').src=image;$('camera-photo').hidden=false;enqueue(); return; }
     if (capturedKind === 'student' && studentAutoSend) { enqueue(); return; }
     showCamera(false); $('preview').src = image; $('preview').hidden = false; $('confirm').hidden = false; $('snap').hidden = true; setEnabled(); $('confirm').scrollIntoView?.({block:'center',behavior:'smooth'});
   }
-  function reset() { pendingImage = ''; capturedKind = ''; capturedStudentId = ''; $('preview').removeAttribute('src'); $('preview').hidden = true; $('confirm').hidden = true; $('snap').hidden = !stream; showCamera(!!stream); $('file').value = ''; $('native-file').value = ''; updateStep(); setEnabled(); }
+  function reset() { pendingImage = ''; capturedKind = ''; capturedStudentId = ''; capturedCardCode=''; $('preview').removeAttribute('src'); $('preview').hidden = true; $('confirm').hidden = true; $('snap').hidden = !stream; showCamera(!!stream); $('file').value = ''; $('native-file').value = ''; updateStep(); setEnabled(); }
   function updateStep() {
     const student = $('kind').value === 'student';
     if(mobileWorkflow) {
-      $('step').textContent=student?'Primeiro, selecione o aluno':'Comece pelo gabarito oficial';
-      $('help').textContent=student?'Escolha o aluno e enquadre somente as questões da disciplina aberta.':`Enquadre somente o gabarito de ${assessment?.subject||'sua disciplina'}${assessment?' — '+assessment.total+' questões':''}.`;
-      $('snap').textContent='Ler agora';
-      $('camera').textContent=student?'Fotografar prova do aluno':'Fotografar gabarito oficial';
-      $('camera-student').textContent=student?(roster.find(r=>r.id===$('student-select').value)?.name||'Escolha o aluno'):`Gabarito oficial${assessment?' · '+assessment.subject+' · '+assessment.total+' questões':''}`;
+      $('step').textContent=student?(studentMode==='qr'?'Identifique o cartão pelo QR Code':'Primeiro, selecione o aluno'):'Comece pelo gabarito oficial';
+      $('help').textContent=student?(studentMode==='qr'?'Leia o QR Code no cabeçalho; depois leia as bolinhas do mesmo cartão.':'Escolha o aluno e enquadre somente as questões da disciplina aberta.'):`Enquadre somente o gabarito de ${assessment?.subject||'sua disciplina'}${assessment?' — '+assessment.total+' questões':''}.`;
+      $('snap').textContent=readingCardQr()?'Ler QR agora':'Ler agora';
+      $('camera').textContent=student?(readingCardQr()?'Ler QR Code do cartão':'Fotografar prova do aluno'):'Fotografar gabarito oficial';
+      $('camera-student').textContent=student?(readingCardQr()?'Aponte para o QR Code':studentMode==='qr'?identifiedCard?.student.name:(roster.find(r=>r.id===$('student-select').value)?.name||'Escolha o aluno')):`Gabarito oficial${assessment?' · '+assessment.subject+' · '+assessment.total+' questões':''}`;
       $('stage-key').classList.toggle('active',!keyReady); $('stage-students').classList.toggle('active',keyReady);
       return;
     }
@@ -117,7 +189,7 @@
     if (uploading || !active) return;
     const item = outbox.find(i => i.status === 'waiting'); if (!item) return;
     uploading = true; const uploadStarted=Date.now(); setEnabled(); item.status = 'sending'; render();
-    try { await api('upload', { id: item.id, kind: item.kind, image: item.image, studentId: item.studentId || '' }); item.uploadMs=Date.now()-uploadStarted; item.status = 'received'; item.image = ''; tell(mobileWorkflow ? 'Foto enviada. Lendo a folha… O resultado aparecerá neste celular.' : item.kind === 'official' ? 'Gabarito recebido. Confirme a leitura no computador e depois toque em Fotografar provas dos alunos.' : 'Foto recebida no computador. Pode fotografar a próxima.'); }
+    try { await api('upload', { id: item.id, kind: item.kind, image: item.image, studentId: item.studentId || '',cardCode:item.cardCode||'' }); item.uploadMs=Date.now()-uploadStarted; item.status = 'received'; item.image = ''; tell(mobileWorkflow ? 'Foto enviada. Lendo a folha… O resultado aparecerá neste celular.' : item.kind === 'official' ? 'Gabarito recebido. Confirme a leitura no computador e depois toque em Fotografar provas dos alunos.' : 'Foto recebida no computador. Pode fotografar a próxima.'); }
     catch (error) { item.status = 'failed'; tell(error.message + ' A foto continua nesta aba para tentar novamente.'); }
     finally { uploading = false; setEnabled(); render(); if (mobileWorkflow && item.status === 'failed') renderMobile({items:lastRemote}); if (outbox.some(i => i.status === 'waiting')) flush(); }
   }
@@ -149,10 +221,10 @@
   async function poll() {
     if (stopped) return;
     try {
-      const status = await api('status'); const justReady = !keyReady && !!status.key; active = status.active; keyReady = !!status.key; sessionKnown = true; mobileWorkflow=!!status.mobileWorkflow; currentKey=typeof status.key==='object'?status.key:null; roster=status.roster||[];assessment=status.assessment||null;
+      const status = await api('status'); const justReady = !keyReady && !!status.key; active = status.active; keyReady = !!status.key; sessionKnown = true; mobileWorkflow=!!status.mobileWorkflow; cardQrAvailable=!!status.cardQrAvailable; currentKey=typeof status.key==='object'?status.key:null; roster=status.roster||[];assessment=status.assessment||null;
       $('context').textContent = status.context; $('capture').hidden = false;
       $('kind').options[1].disabled = !keyReady;
-      if (justReady && !pendingImage) { $('kind').value = 'student'; tell(mobileWorkflow ? 'Gabarito oficial pronto. Primeiro selecione o aluno; depois leia o cartão-resposta dele.' : 'Agora fotografe as provas dos alunos. A primeira foto será conferida; as seguintes serão enviadas automaticamente.'); }
+      if (justReady && !pendingImage) { $('kind').value = 'student'; tell(mobileWorkflow ? 'Gabarito oficial pronto. Escolha o aluno pelo nome ou, nas provas de bloco, pelo QR Code do cartão.' : 'Agora fotografe as provas dos alunos. A primeira foto será conferida; as seguintes serão enviadas automaticamente.'); }
       updateStep();
       $('connection').textContent = active ? 'Conectado ao computador. Envio liberado.' : status.block && status.scanRequested && !status.activated ? 'Vinculando seu acesso a este bloco… Mantenha o Assistente aberto no computador.' : status.pauseReason === 'context' ? 'Envio pausado: confira o gabarito e vincule a avaliação no computador. Você pode fotografar; as fotos aguardam nesta aba.' : 'Computador sem conexão recente. Deixe o SIAP e o Assistente abertos. Você pode fotografar; as fotos aguardam nesta aba.';
       if (active && !connectedOnce) { tell('Celular conectado. O QR Code não precisa ser lido novamente nesta sessão.'); connectedOnce = true; }
@@ -161,7 +233,7 @@
     if (!stopped) setTimeout(poll, outbox.some(i=>['waiting','sending','received','queued','processing'].includes(i.status))?1000:3500);
   }
   $('camera').onclick = camera; $('stop').onclick = stopCamera;
-  $('snap').onclick = () => { try { if (!$('video').videoWidth) throw new Error('Aguarde a câmera.'); preview(resize($('video'), $('video').videoWidth, $('video').videoHeight)); } catch (e) { tell(e.message); } };
+  $('snap').onclick = () => { try { if (!$('video').videoWidth) throw new Error('Aguarde a câmera.'); if(readingCardQr()){scanQrFrame();return;} preview(resize($('video'), $('video').videoWidth, $('video').videoHeight)); } catch (e) { tell(e.message); } };
   async function selectFile(event) {
     const file = event.target.files[0]; if (!file) return;
     try {
@@ -176,6 +248,19 @@
   $('gallery').onclick = () => { if (canCapture()) { stopCamera(); $('file').click(); } };
   $('students').onclick = () => { if (!keyReady || pendingImage) return; $('kind').value = 'student'; updateStep(); setEnabled(); camera(); };
   $('kind').onchange = ()=>{updateStep();setEnabled();};
+  function setStudentMode(mode){
+    if(mode==='qr'&&!cardQrAvailable)return;
+    stopCamera();identifiedCard=null;studentMode=mode;$('student-select').value='';
+    $('identified-card').hidden=true;$('read-card-qr').textContent='Ler QR Code do cartão';
+    $('mode-name').setAttribute('aria-pressed',String(mode==='name'));
+    $('mode-qr').setAttribute('aria-pressed',String(mode==='qr'));
+    $('student-name-choice').hidden=mode!=='name';$('student-qr-choice').hidden=mode!=='qr';
+    updateStep();setEnabled();
+  }
+  $('mode-name').onclick=()=>setStudentMode('name');
+  $('mode-qr').onclick=()=>setStudentMode('qr');
+  $('read-card-qr').onclick=()=>{identifiedCard=null;$('student-select').value='';$('identified-card').hidden=true;updateStep();camera();};
+  $('read-card-answers').onclick=()=>{if(identifiedCard)camera();};
   $('retake').onclick = reset;
   function enqueue() {
     if (!pendingImage || !canCapture()) return;
@@ -183,7 +268,7 @@
     const official = capturedKind === 'official';
     if (!official) studentAutoSend = true;
     const id=crypto.randomUUID(); focusedCapture=id;
-    outbox.push({ id, kind: capturedKind, studentId:capturedStudentId, image: pendingImage, status: 'waiting' }); reset(); if (official && !mobileWorkflow) stopCamera(); render();
+    outbox.push({ id, kind: capturedKind, studentId:capturedStudentId, cardCode:capturedCardCode, image: pendingImage, status: 'waiting' }); reset(); if (official && !mobileWorkflow) stopCamera(); render();
     $('camera-status').textContent = mobileWorkflow ? 'Foto capturada. Enviando para leitura…' : `Foto ${outbox.filter(i=>i.kind==='student').length} capturada — ${active ? 'enviando' : 'aguardando conexão'}. Pode enquadrar a próxima.`;
     if (!active) tell('Foto guardada nesta aba. O envio acontecerá quando a sessão do computador for liberada. Não feche esta página.');
     flush();
@@ -231,6 +316,9 @@
     const selectionKey=JSON.stringify(remaining);
     if($('student-select').dataset.roster!==selectionKey) {fillStudents($('student-select'),remaining.some(r=>r.id===selected)?selected:'',remaining);$('student-select').dataset.roster=selectionKey;}
     $('student-choice').hidden=!keyReady;
+    $('student-modes').hidden=!keyReady||!cardQrAvailable;
+    if(!cardQrAvailable&&studentMode==='qr')setStudentMode('name');
+    $('student-name-choice').hidden=studentMode!=='name';$('student-qr-choice').hidden=studentMode!=='qr';
     document.body.classList.toggle('mobile-reviewing',!$('key-review').hidden||!$('mobile-result').hidden);
     if(keyReady && !roster.length) $('mobile-summary').textContent='Abra a avaliação da turma no SIAP para trazer os nomes. Você pode continuar fotografando.';
     const official=status.items.filter(i=>i.kind==='official'&&i.status==='ready'&&!i.discarded).at(-1);
@@ -309,6 +397,7 @@
     resultKey=JSON.parse(JSON.stringify(currentKey));resultItem=item;resultAnswers=[...(item.review?.answers||item.result.answers)];
     const id=item.review?.studentId||item.selectedStudentId||'';
     fillStudents($('result-student'),id);$('result-student').options[0].textContent='Selecione o aluno desta prova';
+    $('result-student').disabled=!!item.cardIdentified;
     $('result-photo').hidden=true;$('result-photo').removeAttribute('src');
     answerGrid($('result-answers'),resultAnswers,currentKey.alphabet,(i,v)=>{resultAnswers[i]=v;resultScore();},currentKey.answers);
     $('mobile-result').hidden=false;document.body.classList.add('mobile-reviewing');stopCamera();resultScore();tell('Prova lida. Confira o resultado abaixo.');$('mobile-result').scrollIntoView?.({block:'start',behavior:'smooth'});
@@ -323,7 +412,7 @@
       for(const score of scores){const row=document.createElement('div');row.className='subject-score';row.textContent=`${score.subject}: ${score.correct} de ${score.total}`;$('result-score').append(row);}valid=true;
     }catch(e){$('result-score').textContent=e.message;}
     const different=false;
-    $('result-warning').textContent=different?'O nome lido difere do aluno escolhido. Confira a foto antes de confirmar.':!student?'Escolha o aluno com a prova em mãos ou deixe pendente para preencher manualmente.':resultItem.result.warning||'Confira o aluno e os acertos antes de confirmar.';
+    $('result-warning').textContent=different?'O nome lido difere do aluno escolhido. Confira a foto antes de confirmar.':!student?'Escolha o aluno com a prova em mãos ou deixe pendente para preencher manualmente.':resultItem.result.warning|| (resultItem.cardIdentified?'Aluno confirmado pelo QR Code. Confira as bolinhas e os acertos.':'Confira o aluno e os acertos antes de confirmar.');
     const changed=JSON.stringify(resultKey)!==JSON.stringify(currentKey);
     if(changed)$('result-warning').textContent='O gabarito mudou. Reabra este resultado para conferir novamente.';
     $('result-confirm').disabled=confirming||changed||!student||!valid||!active;
@@ -349,7 +438,7 @@
   $('student-select').onchange=()=>{updateStep();setEnabled();if($('student-select').value)camera();};
   $('result-student').onchange=resultScore;
   $('result-photo-button').onclick=async()=>{try{const id=resultItem.id,data=await api('mobile-image',{id});if(resultItem.id===id){$('result-photo').src=data.image;$('result-photo').hidden=false;}}catch(e){tell(e.message);}};
-  function nextStudent(){dismissed.add(resultItem.id);resultItem=null;$('mobile-result').hidden=true;document.body.classList.remove('mobile-reviewing');focusedCapture='';$('student-select').value='';updateStep();setEnabled();$('student-choice').scrollIntoView?.({block:'center',behavior:'smooth'});tell('Próximo aluno: escolha o nome para abrir a câmera.');}
+  function nextStudent(){dismissed.add(resultItem.id);resultItem=null;$('mobile-result').hidden=true;document.body.classList.remove('mobile-reviewing');focusedCapture='';$('student-select').value='';identifiedCard=null;$('identified-card').hidden=true;$('read-card-qr').textContent='Ler QR Code do cartão';updateStep();setEnabled();$('student-choice').scrollIntoView?.({block:'center',behavior:'smooth'});tell(studentMode==='qr'?'Próximo cartão: leia o QR Code do cabeçalho.':'Próximo aluno: escolha o nome para abrir a câmera.');}
   $('result-confirm').onclick=async()=>{
     if(confirming)return;confirming=true;
     $('result-confirm').disabled=true;
