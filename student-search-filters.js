@@ -37,6 +37,15 @@ document.addEventListener('DOMContentLoaded', () => {
     body #quickFilters [data-favorite-position="6"] { border-color:#d3e3d0!important; background:#f4faf2!important; color:#477243!important; }
     body #quickFilters [data-favorite-position].active { border-color:var(--navy)!important; background:var(--navy)!important; color:#fff!important; }
     .quick-filter-more[aria-expanded="true"] .quick-filter-arrow { transform:rotate(180deg); }
+    body #quickFilters .cepi-elective-filter { border-color:#8ed9cd; background:linear-gradient(115deg,#e6faf4,#d9f4ee); color:#076b5e; }
+    body #quickFilters .cepi-club-filter { border-color:#e8c696; background:linear-gradient(115deg,#fff5df,#ffe9cc); color:#8e4c13; }
+    body #quickFilters .cepi-elective-filter.active { border-color:#078b78; background:linear-gradient(115deg,#087e77,#10a184); color:#fff; box-shadow:0 5px 13px #065c4c35; }
+    body #quickFilters .cepi-club-filter.active { border-color:#c46b22; background:linear-gradient(115deg,#c76a1a,#e99535); color:#fff; box-shadow:0 5px 13px #86400f35; }
+    .cepi-class-representative-label { display:inline-flex; margin-left:7px; padding:4px 8px; border-radius:99px; background:#e7f4fa; color:#155a78; font-size:12px; font-weight:750; }
+    .cepi-student-group-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+    .cepi-student-group-badge { display:inline-flex; padding:5px 9px; border-radius:99px; font-size:12px; font-weight:750; }
+    .cepi-student-group-badge.eletiva { background:#dcf7ee; color:#08695d; }
+    .cepi-student-group-badge.clube { background:#fff0d8; color:#8e4b12; }
     .more-filters-panel { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; padding:12px; border:1px solid var(--line); border-radius:10px; background:#f8faff; }
     .more-filters-empty { color:var(--muted); font-size:13px; }
     .quick-filter-settings { flex-basis:100%; min-width:0; display:grid; gap:10px; padding-top:10px; border-top:1px solid var(--line); }
@@ -79,6 +88,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // 'nao_alfabetizado', 'ocorrencia'. Rótulos vindos de observation_options
   // entram prefixados com "obs:" para não colidir com essas chaves fixas.
   let activeQuickFilter = null;
+  let cepiGroupSchoolId = null;
+  let cepiGroupsEnabled = false;
+  let cepiGroupOptions = [];
+  let cepiGroupMembers = new Map();
+  let cepiGroupLoadToken = 0;
+  let cepiGroupLoadedAt = 0;
 
   const classShiftMap = () => new Map(classes.map(c => [c.id, c.shift || 'Matutino']));
 
@@ -108,6 +123,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (key.startsWith('attendance:')) return window.getSiapAttendanceStatus?.(student.id) === key.slice(11);
     if (key === 'observation:any') return observationValuesOf(student).length > 0;
     if (key.startsWith('obs:')) return observationValuesOf(student).includes(key.slice(4));
+    if (key.startsWith('cepi:eletiva:') || key.startsWith('cepi:clube:')) {
+      const group = cepiGroupOptions.find(option => option.key === key);
+      return !!group && !!cepiGroupMembers.get(group.id)?.has(student.id);
+    }
     return true;
   };
 
@@ -189,6 +208,94 @@ document.addEventListener('DOMContentLoaded', () => {
   const filterCount = (option,scope) => scope.filter(student=>studentMatchesKey(student,option.key)).length;
   const canConfigureFavorites = () => permission?.role==='admin' || !!permission?.is_coordinator;
 
+  const groupLabelsForStudent = studentId => cepiGroupOptions
+    .filter(option => cepiGroupMembers.get(option.id)?.has(studentId))
+    .map(option => ({kind:option.kind,title:option.title}));
+
+  function decorateCepiStudentDetails() {
+    const root=document.getElementById('studentDetails');
+    const student=students.find(item=>item.id===detailStudentId);
+    const classRow=[...(root?.querySelectorAll('.detail-row')||[])].find(row=>row.querySelector('b')?.textContent.trim()==='Turma');
+    if(!root||!classRow)return;
+    const representative=classRow.querySelector('.cepi-class-representative-label');
+    const representatives=student&&cepiGroupsEnabled?students.filter(item=>item.classId===student.classId&&observationValuesOf(item).includes('Representante de turma')).map(item=>item.name):[];
+    if(representatives.length){
+      const labelText=`Representante de turma: ${representatives.join(' · ')}`;
+      const anchor=classRow.querySelector('.student-tutor-detail-label')||classRow.querySelector('.counselor-label');
+      if(representative?.textContent!==labelText){
+        representative?.remove();
+        const label=document.createElement('span');label.className='cepi-class-representative-label';label.textContent=labelText;
+        anchor?anchor.insertAdjacentElement('afterend',label):classRow.appendChild(label);
+      }else if(anchor&&anchor.nextElementSibling!==representative)anchor.insertAdjacentElement('afterend',representative);
+    }else representative?.remove();
+
+    const labels=student&&cepiGroupsEnabled?groupLabelsForStudent(student.id):[];
+    let informationRow=[...root.querySelectorAll('.detail-row')].find(row=>row.querySelector('b')?.textContent.trim()==='Informação');
+    const generatedRow=root.querySelector('.cepi-generated-information');
+    if(!labels.length){root.querySelector('.cepi-student-group-badges')?.remove();generatedRow?.remove();return;}
+    if(!informationRow){
+      informationRow=document.createElement('div');informationRow.className='detail-row cepi-generated-information';
+      const title=document.createElement('b');title.textContent='Informação';informationRow.appendChild(title);
+      classRow.insertAdjacentElement('afterend',informationRow);
+    }
+    let container=informationRow.querySelector('.cepi-student-group-badges');
+    if(!container){container=document.createElement('div');container.className='cepi-student-group-badges';informationRow.appendChild(container);}
+    const signature=JSON.stringify(labels);
+    if(container.dataset.signature===signature)return;
+    container.dataset.signature=signature;container.replaceChildren();
+    labels.forEach(item=>{const badge=document.createElement('span');badge.className=`cepi-student-group-badge ${item.kind}`;badge.textContent=`${item.kind==='eletiva'?'Eletiva':'Clube'}: ${item.title}`;container.appendChild(badge);});
+  }
+
+  async function fetchAllGroups(build) {
+    const rows=[];
+    for(let offset=0;offset<20000;offset+=1000){
+      const result=await build().range(offset,offset+999);
+      if(result.error)throw result.error;
+      rows.push(...(result.data||[]));
+      if((result.data||[]).length<1000)return rows;
+    }
+    throw new Error('Há muitos vínculos para carregar.');
+  }
+
+  async function loadCepiGroups() {
+    const schoolId=window.getActiveSchoolId?.();
+    const token=++cepiGroupLoadToken;
+    if(schoolId!==cepiGroupSchoolId){
+      cepiGroupSchoolId=schoolId||null;cepiGroupsEnabled=false;cepiGroupOptions=[];cepiGroupMembers=new Map();
+      if(activeQuickFilter?.startsWith('cepi:'))activeQuickFilter=null;
+      renderChipCounts();
+    }
+    if(!schoolId)return;
+    try{
+      const accessResult=await db.rpc('get_cepi_access_context',{p_school_id:schoolId});
+      if(accessResult.error)throw accessResult.error;
+      const access=Array.isArray(accessResult.data)?accessResult.data[0]:accessResult.data;
+      if(token!==cepiGroupLoadToken||window.getActiveSchoolId?.()!==schoolId)return;
+      if(!access?.enabled){cepiGroupsEnabled=false;cepiGroupOptions=[];cepiGroupMembers=new Map();if(activeQuickFilter?.startsWith('cepi:'))activeQuickFilter=null;renderChipCounts();return;}
+      const [groups,links]=await Promise.all([
+        fetchAllGroups(()=>db.from('cepi_groups').select('id,kind,title,academic_year,semester').eq('school_id',schoolId).eq('active',true).in('kind',['eletiva','clube']).order('title').order('id')),
+        fetchAllGroups(()=>db.from('cepi_group_students').select('group_id,student_id').eq('school_id',schoolId).is('ended_at',null).order('id'))
+      ]);
+      if(token!==cepiGroupLoadToken||window.getActiveSchoolId?.()!==schoolId)return;
+      const duplicateTitles=new Map();
+      groups.forEach(group=>{const key=`${group.kind}:${group.title.toLocaleLowerCase('pt-BR')}`;duplicateTitles.set(key,(duplicateTitles.get(key)||0)+1);});
+      cepiGroupOptions=groups.map(group=>{
+        const label=`${group.kind==='eletiva'?'Eletiva':'Clube'}: ${group.title}`;
+        const duplicate=duplicateTitles.get(`${group.kind}:${group.title.toLocaleLowerCase('pt-BR')}`)>1;
+        return {id:group.id,kind:group.kind,title:group.title,key:`cepi:${group.kind}:${group.id}`,label:duplicate?`${label} (${group.academic_year}${group.semester?` · ${group.semester}º sem.`:''})`:label};
+      });
+      cepiGroupMembers=new Map(groups.map(group=>[group.id,new Set()]));
+      links.forEach(link=>cepiGroupMembers.get(link.group_id)?.add(link.student_id));
+      cepiGroupsEnabled=true;
+      cepiGroupLoadedAt=Date.now();
+      if(activeQuickFilter?.startsWith('cepi:')&&!cepiGroupOptions.some(option=>option.key===activeQuickFilter))activeQuickFilter=null;
+      renderChipCounts();window.render?.();decorateCepiStudentDetails();
+    }catch(error){
+      if(token!==cepiGroupLoadToken||window.getActiveSchoolId?.()!==schoolId)return;
+      console.warn('Não foi possível atualizar os filtros de eletivas e clubes.',error);
+    }
+  }
+
   function renderFavoriteFilters(scope) {
     const target=document.getElementById('quickFavoriteFilters');
     if(!target)return;
@@ -208,8 +315,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const favoriteSet=new Set(displayFavoriteOptions().map(option=>option.storedKey));
     const limit=favoriteLimit();
     const remaining=available.filter(option=>visibleFilter(option)&&!favoriteSet.has(option.storedKey));
-    const filtersHtml=remaining.map(option=>
-      `<button type="button" class="quick-filter-chip more-filter-chip ${activeQuickFilter===option.key?'active':''}" data-filter-key="${esc(option.key)}">${esc(option.label)} <span class="quick-filter-count">${filterCount(option,scope)}</span></button>`
+    const groupFilters=cepiGroupsEnabled?cepiGroupOptions:[];
+    const filtersHtml=[...remaining,...groupFilters].map(option=>
+      `<button type="button" class="quick-filter-chip more-filter-chip ${option.kind==='eletiva'?'cepi-elective-filter':option.kind==='clube'?'cepi-club-filter':''} ${activeQuickFilter===option.key?'active':''}" data-filter-key="${esc(option.key)}">${esc(option.label)} <span class="quick-filter-count">${filterCount(option,scope)}</span></button>`
     ).join('')||'<span class="more-filters-empty">Todos os filtros disponíveis estão nos favoritos.</span>';
     const settingsHtml=canConfigureFavorites()?`<details class="quick-filter-settings"><summary>Configurar filtros favoritos</summary><div class="quick-filter-settings-options">${available.map(option=>`<label><input type="checkbox" data-favorite-choice="${esc(option.storedKey)}" ${favoriteSet.has(option.storedKey)?'checked':favoriteSet.size>=limit?'disabled':''}> ${esc(option.label)}</label>`).join('')}</div><div class="quick-filter-settings-actions"><button type="button" class="btn primary" data-save-favorites>Salvar favoritos</button><button type="button" class="btn secondary" data-default-favorites>Usar favoritos padrão</button></div><span class="quick-filter-settings-status" data-favorite-status>Escolha ${limit} filtros para a barra.</span></details>`:'';
     panel.innerHTML=filtersHtml+settingsHtml;
@@ -251,6 +359,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const opening = panel.classList.contains('hidden');
       panel.classList.toggle('hidden', !opening);
       moreButton.setAttribute('aria-expanded', String(opening));
+      if(opening)void loadCepiGroups();
       return;
     }
     const allButton = event.target.closest('.quick-filter-chip[data-quick-filter="all"]');
@@ -339,11 +448,25 @@ document.addEventListener('DOMContentLoaded', () => {
       const result = originalRender(...args);
       renderChipCounts();
       updateResultLine();
+      decorateCepiStudentDetails();
       return result;
     };
   }
+  const originalShowStudentDetails=window.showStudentDetails;
+  if(typeof originalShowStudentDetails==='function')window.showStudentDetails=(...args)=>{
+    const result=originalShowStudentDetails(...args);
+    if(cepiGroupsEnabled&&Date.now()-cepiGroupLoadedAt>15000)void loadCepiGroups();
+    return result;
+  };
 
-  document.addEventListener('carometro:data-loaded', () => { loadObservationCatalog(); renderChipCounts(); updateResultLine(); });
+  const details=document.getElementById('studentDetails');
+  if(details)new MutationObserver(decorateCepiStudentDetails).observe(details,{childList:true,subtree:true});
+
+  document.addEventListener('carometro:data-loaded', () => { loadObservationCatalog(); void loadCepiGroups(); renderChipCounts(); updateResultLine(); });
+  document.addEventListener('carometro:school-context-ready', () => { void loadCepiGroups(); });
+  document.addEventListener('carometro:cepi-groups-changed', () => { void loadCepiGroups(); });
+  document.addEventListener('carometro:cepi-settings-changed', () => { void loadCepiGroups(); });
+  document.addEventListener('visibilitychange', () => { if(!document.hidden)void loadCepiGroups(); });
   document.addEventListener('carometro:observations-changed', loadObservationCatalog);
   document.addEventListener('carometro:quick-filter-favorites-changed', loadObservationCatalog);
   document.addEventListener('carometro:occurrence-labels-changed', () => { renderChipCounts(); window.render?.(); });
@@ -365,4 +488,5 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('search')?.addEventListener('input', updateResultLine);
 
   loadObservationCatalog();
+  void loadCepiGroups();
 });

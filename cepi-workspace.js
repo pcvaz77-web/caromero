@@ -1567,6 +1567,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if(!ensureContext())throw new Error('A escola ativa mudou.');
             await load();
             renderGroups();
+            document.dispatchEvent(new Event('carometro:cepi-groups-changed'));
             message(`${group.kind==='eletiva'?'Eletiva':'Clube'} excluído.`);
           }catch(refreshError){
             if(ensureContext()){
@@ -1574,6 +1575,7 @@ document.addEventListener('DOMContentLoaded', () => {
               groupClasses=groupClasses.filter(item=>item.group_id!==id);
               groupStudents=groupStudents.filter(item=>item.group_id!==id);
               renderGroups();
+              document.dispatchEvent(new Event('carometro:cepi-groups-changed'));
               message(`${group.kind==='eletiva'?'Eletiva':'Clube'} excluído. Houve uma falha ao atualizar a lista; reabra Meu CEPI para sincronizar.`);
             }else message('Exclusão concluída. Selecione a escola novamente para atualizar os dados.');
           }
@@ -1766,7 +1768,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(missingClasses.length){const links=await db.from('cepi_group_classes').insert(missingClasses.map(class_id=>({school_id:schoolId,group_id:save.data.id,class_id})));if(links.error){report('Agrupamento salvo, mas não foi possível vincular as turmas: '+links.error.message);return;}}
         const newStudents=targetStudents.filter(id=>!existingMembers.includes(id));
         if(newStudents.length){const links=await db.from('cepi_group_students').insert(newStudents.map(student_id=>({school_id:schoolId,group_id:save.data.id,student_id})));if(links.error){report('Agrupamento salvo, mas não foi possível vincular todos os alunos: '+links.error.message);return;}}
-        await load();render();
+        await load();render();document.dispatchEvent(new Event('carometro:cepi-groups-changed'));
       }catch(error){report(error?.message||`Não foi possível salvar ${groupNoun}.`);}
       finally{if(form.isConnected){saveButton.disabled=false;saveButton.textContent=`Salvar ${groupNoun}`;}}
     };
@@ -1779,8 +1781,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const candidates=students.filter(s=>s.enrollment_status==='active' && !members.some(m=>m.student_id===s.id) && (!targetClasses.length || targetClasses.includes(s.class_id)));
     $('cepiWorkspaceContent').innerHTML=`<div class="cepi-workspace-toolbar"><button class="btn secondary" type="button" id="cepiMembersBack">← ${esc(groupLabel(section))}</button></div><h4>${esc(group.title)}</h4><div class="cepi-workspace-list">${members.map(m=>`<article class="cepi-workspace-item">${esc(labelStudent(m.student_id))} · ${esc(labelClass(students.find(s=>s.id===m.student_id)?.class_id))}${manager()?`<div class="cepi-workspace-actions">${actionButton('Encerrar participação','end-member',m.id)}</div>`:''}</article>`).join('')||'<p>Nenhum participante.</p>'}</div>${manager()?`<form class="cepi-workspace-form" id="cepiMemberForm"><h4>Adicionar participante</h4><select name="student_id" required><option value="">Selecione um estudante</option>${candidates.map(s=>`<option value="${esc(s.id)}">${esc(s.full_name)} · ${esc(labelClass(s.class_id))}</option>`).join('')}</select><button class="btn primary" type="submit">Adicionar</button></form>`:''}`;
     $('cepiMembersBack').onclick=render;
-    bindActions({'end-member':async id=>{if(!manager()||!ensureContext())return;const result=await db.from('cepi_group_students').update({ended_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',id);if(result.error)return fail(result.error);await load().then(()=>renderMembers(groupId)).catch(fail);}});
-    if(manager())$('cepiMemberForm').onsubmit=async event=>{event.preventDefault();if(!ensureContext())return;if(group.seats&&members.length>=group.seats){message('Todas as vagas estão ocupadas.');return;}const studentId=new FormData(event.currentTarget).get('student_id');const result=await db.from('cepi_group_students').insert({school_id:schoolId,group_id:groupId,student_id:studentId});if(result.error)return fail(result.error);await load().then(()=>renderMembers(groupId)).catch(fail);};
+    bindActions({'end-member':async id=>{if(!manager()||!ensureContext())return;const result=await db.from('cepi_group_students').update({ended_at:new Date().toISOString()}).eq('school_id',schoolId).eq('id',id);if(result.error)return fail(result.error);await load().then(()=>{renderMembers(groupId);document.dispatchEvent(new Event('carometro:cepi-groups-changed'));}).catch(fail);}});
+    if(manager())$('cepiMemberForm').onsubmit=async event=>{event.preventDefault();if(!ensureContext())return;if(group.seats&&members.length>=group.seats){message('Todas as vagas estão ocupadas.');return;}const studentId=new FormData(event.currentTarget).get('student_id');const result=await db.from('cepi_group_students').insert({school_id:schoolId,group_id:groupId,student_id:studentId});if(result.error)return fail(result.error);await load().then(()=>{renderMembers(groupId);document.dispatchEvent(new Event('carometro:cepi-groups-changed'));}).catch(fail);};
   }
   function renderLeaders() {
     setWorkspaceBack();
