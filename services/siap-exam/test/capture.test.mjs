@@ -153,7 +153,7 @@ test('fluxo do celular: gabarito, aluno antes da foto, resultado e confirmação
 test('modo QR identifica qualquer cartão antes de enviar a leitura das bolinhas',async()=>{
  const a=await setup();try{
   const code='CM1.CARTAO-FICTICIO',student={id:'aluno1',name:'ALUNO FICTÍCIO'};
-  a.remote.mobileWorkflow=true;a.remote.cardQrAvailable=true;
+  a.remote.mobileWorkflow=true;a.remote.cardQrAvailable=true;a.remote.cardQuestionCount=0;a.remote.context='BLOCO TESTE · 3A · 30 questões';
   a.remote.key={firstQuestion:1,alphabet:'ABCD',answers:['A'],ranges:[{subject:'História',from:1,to:1}]};
   a.remote.roster=[student];
   a.w.fetch=async(url,options)=>{
@@ -168,9 +168,10 @@ test('modo QR identifica qualquer cartão antes de enviar a leitura das bolinhas
   assert.equal(a.w.document.getElementById('read-card-qr').hidden,true);
   assert.equal(a.w.document.getElementById('mode-qr').textContent,'Identificar por QR');
   assert.equal(a.w.document.getElementById('camera').disabled,false);
+  assert.equal(a.w.document.getElementById('camera').hidden,false);
   a.w.BarcodeDetector=class{async detect(){return [{rawValue:code}];}};
   const video=a.w.document.getElementById('video');Object.defineProperty(video,'videoHeight',{value:100});
-  a.w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+  a.w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){},getImageData(){return {data:new Uint8ClampedArray(40000)};}});
   a.w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,AAAA';
   a.w.document.getElementById('camera').click();await settle();
   assert.equal(a.w.document.body.classList.contains('qr-camera'),true);
@@ -179,12 +180,16 @@ test('modo QR identifica qualquer cartão antes de enviar a leitura das bolinhas
   a.w.document.getElementById('snap').click();await settle();
   assert.match(a.w.document.getElementById('identified-student').textContent,/ALUNO FICTÍCIO/);
   assert.equal(a.w.document.getElementById('read-card-qr').hidden,false);
+  assert.equal(a.w.document.getElementById('read-card-answers').textContent,'Ler gabarito deste cartão');
+  assert.equal(a.w.document.getElementById('camera').hidden,true);
   assert.equal(a.w.document.getElementById('camera-view').hidden,true);
-  let worker;a.w.Worker=class {constructor(){worker=this;}postMessage(){}terminate(){}};
+  let worker;a.w.Worker=class {constructor(){worker=this;}postMessage(payload){this.last=payload;}terminate(){}};
   a.w.document.getElementById('read-card-answers').click();await settle();
   assert.equal(a.w.document.body.classList.contains('qr-camera'),false);
-  assert.equal(a.w.document.getElementById('snap').hidden,true);
+  assert.equal(a.w.document.getElementById('snap').hidden,false);
   assert.match(a.w.document.getElementById('camera-instructions').textContent,/marcações/);
+  a.timers.filter(fn=>fn.name==='takeFrame').at(-1)();
+  assert.equal(worker.last.expected,30);
   worker.onmessage({data:{capture:true,reason:'Cartão estável'}});await settle();
   assert.equal(a.uploads.length,1);
   assert.equal(a.uploads[0].studentId,student.id);

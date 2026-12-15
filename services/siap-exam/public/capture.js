@@ -8,7 +8,7 @@
   let stream, pendingImage = '', active = false, keyReady = false, uploading = false, stopped = false, opening = false, connectedOnce = false, cameraAttempt = 0;
   let scanWorker=null,scanTimer=null,autoFallbackTimer=null,assessment=null;
   const outbox = []; let capturedStudentId = '', capturedCardCode = '', mobileWorkflow = false, currentKey = null, roster = [], keyDraftId = '', resultItem = null, focusedCapture = '', dismissed = new Set(); let capturedKind = '', sessionKnown = false, studentAutoSend = false, lastRemote = [];
-  let cardQrAvailable=false, studentMode='name', identifiedCard=null, qrBusy=false, qrScanning=false, barcodeDetector=null;
+  let cardQrAvailable=false, cardQuestionCount=0, studentMode='name', identifiedCard=null, qrBusy=false, qrScanning=false, barcodeDetector=null;
   const readingCardQr=()=>mobileWorkflow&&$('kind').value==='student'&&studentMode==='qr'&&!identifiedCard;
   const tell = message => { $('notice').textContent = message; };
   const canCapture = () => sessionKnown && !stopped;
@@ -57,7 +57,7 @@
         finally { video.removeEventListener('loadeddata', onReady); video.removeEventListener('resize', onReady); }
       }
       if (attempt !== cameraAttempt) return;
-      $('camera-status').textContent = readingCardQr()?'Enquadre o QR Code do cartão. A leitura começa automaticamente.':mobileWorkflow?'Enquadre as marcações e mantenha o celular parado. A leitura começará automaticamente.':'Câmera pronta';$('snap').hidden = mobileWorkflow;startAutomaticScan();tell(readingCardQr()?'Aponte para o QR Code no cabeçalho do cartão.':mobileWorkflow?'Enquadre as marcações. A foto será capturada automaticamente quando o cartão estiver estável.':'Câmera aberta. Enquadre a folha e toque em Fotografar folha.');
+      $('camera-status').textContent = readingCardQr()?'Enquadre o QR Code do cartão. A leitura começa automaticamente.':mobileWorkflow?'Enquadre as marcações e mantenha o celular parado. A leitura começará automaticamente.':'Câmera pronta';$('snap').hidden = readingCardQr();startAutomaticScan();tell(readingCardQr()?'Aponte para o QR Code no cabeçalho do cartão.':mobileWorkflow?'Enquadre as marcações. A foto será capturada automaticamente quando o cartão estiver estável.':'Câmera aberta. Enquadre a folha e toque em Fotografar folha.');
     } catch (error) {
       if (attempt !== cameraAttempt) return;
       stopCamera();
@@ -78,7 +78,8 @@
     const takeFrame=()=>{if(!stream||$('camera-view').hidden||!$('camera-photo').hidden||$('snap').disabled||!scanWorker)return;
       try {const video=$('video'),scale=Math.min(640/video.videoWidth,960/video.videoHeight),canvas=document.createElement('canvas');canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);
         const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(video,0,0,canvas.width,canvas.height);const pixels=context.getImageData(0,0,canvas.width,canvas.height);
-        scanWorker.postMessage({buffer:pixels.data.buffer,width:canvas.width,height:canvas.height,expected:currentKey?.answers.length||assessment?.total||0},[pixels.data.buffer]);
+        const expected=studentMode==='qr'&&identifiedCard?(cardQuestionCount||0):(currentKey?.answers.length||assessment?.total||0);
+        scanWorker.postMessage({buffer:pixels.data.buffer,width:canvas.width,height:canvas.height,expected},[pixels.data.buffer]);
       } catch { detectorFailed(); }
     };
     scanWorker.onmessage=({data})=>{if(!stream||!$('camera-photo').hidden)return;$('camera-status').textContent=data.reason;
@@ -181,10 +182,12 @@
       $('help').textContent=student?(studentMode==='qr'?'Leia o QR Code no cabeçalho; depois leia as bolinhas do mesmo cartão.':'Escolha o aluno e enquadre somente as questões da disciplina aberta.'):`Enquadre somente o gabarito de ${assessment?.subject||'sua disciplina'}${assessment?' — '+assessment.total+' questões':''}.`;
       $('snap').textContent=readingCardQr()?'Ler QR agora':'Ler agora';
       $('camera').textContent=student?(readingCardQr()?'Ler QR Code do cartão':'Fotografar prova do aluno'):'Fotografar gabarito oficial';
+      $('camera').hidden=student&&studentMode==='qr'&&!!identifiedCard;
       $('camera-student').textContent=student?(readingCardQr()?'Aponte para o QR Code':studentMode==='qr'?identifiedCard?.student.name:(roster.find(r=>r.id===$('student-select').value)?.name||'Escolha o aluno')):`Gabarito oficial${assessment?' · '+assessment.subject+' · '+assessment.total+' questões':''}`;
       $('stage-key').classList.toggle('active',!keyReady); $('stage-students').classList.toggle('active',keyReady);
       return;
     }
+    $('camera').hidden=false;
     $('step').textContent = student ? '2. Provas dos alunos' : '1. Gabarito oficial';
     $('help').textContent = student ? 'Fotografe uma prova por vez, incluindo o nome do aluno. Envie e fotografe o próximo aluno.' : keyReady ? 'Gabarito confirmado. Toque em Fotografar provas dos alunos para continuar.' : 'Envie o gabarito e confirme a leitura no computador para liberar as provas dos alunos.';
     $('snap').textContent = student ? (studentAutoSend ? 'Fotografar próxima e enviar' : 'Fotografar primeira prova') : 'Fotografar gabarito oficial';
@@ -226,7 +229,7 @@
   async function poll() {
     if (stopped) return;
     try {
-      const status = await api('status'); const justReady = !keyReady && !!status.key; active = status.active; keyReady = !!status.key; sessionKnown = true; mobileWorkflow=!!status.mobileWorkflow; cardQrAvailable=!!status.cardQrAvailable; currentKey=typeof status.key==='object'?status.key:null; roster=status.roster||[];assessment=status.assessment||null;
+      const status = await api('status'); const justReady = !keyReady && !!status.key; active = status.active; keyReady = !!status.key; sessionKnown = true; mobileWorkflow=!!status.mobileWorkflow; cardQrAvailable=!!status.cardQrAvailable; const printedCount=Number(String(status.context||'').match(/·\s*(\d{1,3})\s+questões\b/i)?.[1]||0);const total=Number(status.cardQuestionCount)||printedCount;cardQuestionCount=Number.isInteger(total)&&total>0&&total<=100?total:0; currentKey=typeof status.key==='object'?status.key:null; roster=status.roster||[];assessment=status.assessment||null;
       $('context').textContent = status.context; $('capture').hidden = false;
       $('kind').options[1].disabled = !keyReady;
       if (justReady && !pendingImage) { $('kind').value = 'student'; tell(mobileWorkflow ? 'Gabarito oficial pronto. Escolha o aluno pelo nome ou, nas provas de bloco, pelo QR Code do cartão.' : 'Agora fotografe as provas dos alunos. A primeira foto será conferida; as seguintes serão enviadas automaticamente.'); }

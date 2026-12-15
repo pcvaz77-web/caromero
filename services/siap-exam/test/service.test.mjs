@@ -17,13 +17,14 @@ const image='data:image/jpeg;base64,/9j/AAAA';
 test('QR do cartão identifica somente aluno da prova, turma e chamada abertas',async()=>{
   const scope={schoolId:crypto.randomUUID(),testId:crypto.randomUUID(),classId:crypto.randomUUID(),callNumber:2,versionId:crypto.randomUUID()};
   const studentId=crypto.randomUUID(),otherId=crypto.randomUUID();
-  const r=room(),init=await r.call('init',{context:'BLOCO FICTÍCIO',sessionId:crypto.randomUUID(),mobileWorkflow:true,cepiMeta:{...scope,examType:'bloco',secondCallVersionId:scope.versionId}});
+  const r=room(),init=await r.call('init',{context:'BLOCO FICTÍCIO',sessionId:crypto.randomUUID(),mobileWorkflow:true,cepiMeta:{...scope,examType:'bloco',secondCallVersionId:scope.versionId,subjectMap:[{subject:'Física',numbers:Array.from({length:15},(_,i)=>i+1)},{subject:'Química',numbers:Array.from({length:15},(_,i)=>i+16)}]}});
   const key={firstQuestion:1,alphabet:'ABCD',answers:['A'],ranges:[{subject:'História',from:1,to:1}]};
   await r.call('key',{key},init.desktop);
   await r.call('roster',{roster:[{id:studentId,name:'ALUNO FICTÍCIO'},{id:otherId,name:'OUTRO ALUNO'}],binding:`${scope.schoolId}:${scope.testId}:${scope.classId}`},init.desktop);
   const code=sheets.cardCode({studentId,testId:scope.testId,classId:scope.classId,callNumber:2,versionId:scope.versionId});
   assert.equal(code,cepiCardCode(scope,studentId));
   assert.equal((await r.call('status',{},init.mobile)).cardQrAvailable,true);
+  assert.equal((await r.call('status',{},init.mobile)).cardQuestionCount,30);
   assert.deepEqual((await r.call('card-student',{code},init.mobile)).student,{id:studentId,name:'ALUNO FICTÍCIO'});
   assert.match((await r.call('card-student',{code:sheets.cardCode({studentId,testId:scope.testId,classId:scope.classId})},init.mobile)).error,/não pertence/);
   assert.match((await r.call('card-student',{code:sheets.cardCode({studentId,testId:crypto.randomUUID(),classId:scope.classId,callNumber:2,versionId:scope.versionId})},init.mobile)).error,/não pertence/);
