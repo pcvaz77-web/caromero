@@ -46,21 +46,23 @@ document.addEventListener('DOMContentLoaded', () => {
   async function loadGrades() {
     const token = ++loadToken;
     const activeSchool = schoolId();
-    if (!activeSchool) { batches = []; entries = []; window.render?.(); return; }
+    if (!activeSchool) { batches = []; entries = []; window.render?.(); return false; }
     try {
       const [nextBatches, nextEntries] = await Promise.all([
         fetchPages('siap_grade_batches', 'id,school_id,class_id,academic_year,bimester,subject,source_kind,show_on_card,imported_at', activeSchool),
         fetchPages('siap_grade_entries', 'batch_id,school_id,student_id,score,imported_at', activeSchool)
       ]);
-      if (token !== loadToken || activeSchool !== schoolId()) return;
+      if (token !== loadToken || activeSchool !== schoolId()) return false;
       batches = nextBatches;
       entries = nextEntries;
       window.render?.();
       if (selectedClassId && !document.getElementById('classroomMapModal')?.classList.contains('hidden')) mountPanel(selectedClassId);
+      return true;
     } catch (error) {
-      if (token !== loadToken) return;
+      if (token !== loadToken) return false;
       batches = []; entries = [];
       console.warn('Não foi possível carregar as notas bimestrais:', error);
+      return false;
     }
   }
   window.refreshSiapGrades = loadGrades;
@@ -92,10 +94,18 @@ document.addEventListener('DOMContentLoaded', () => {
     <div class="form"><p class="sub">Abra no SIAP a página Notas da turma, disciplina e bimestre desejados. A leitura usa somente a nota final do bimestre.</p>
     <div data-grade-context class="meta"></div><div class="actions"><button type="button" class="btn secondary" data-grade-capture>Capturar tela aberta</button></div>
     <p data-grade-status class="meta" role="status"></p><div data-grade-preview></div>
-    <label class="check grade-card-choice"><input type="checkbox" data-grade-visible> Mostrar estas notas no card dos alunos</label>
-    <div class="actions"><button type="button" class="btn secondary" data-grade-close>Fechar</button><button type="button" class="btn primary" data-grade-import disabled>Importar notas conferidas</button></div></div></section>`;
+    <div class="actions"><button type="button" class="btn secondary" data-grade-close>Fechar</button><button type="button" class="btn primary" data-grade-import disabled>Importar notas conferidas</button></div>
+    <p data-grade-import-feedback class="siap-grade-import-feedback hidden" role="status" aria-live="polite"></p></div></section>`;
   document.body.appendChild(dialog);
   const status = message => { dialog.querySelector('[data-grade-status]').textContent = message; };
+  const importFeedback = (message, kind = '') => {
+    const feedback = dialog.querySelector('[data-grade-import-feedback]');
+    feedback.textContent = message;
+    feedback.classList.toggle('hidden', !message);
+    feedback.classList.toggle('siap-grade-import-success', kind === 'success');
+    feedback.classList.toggle('siap-grade-import-error', kind === 'error');
+    if (message) feedback.scrollIntoView({ block:'nearest' });
+  };
   const close = () => dialog.classList.add('hidden');
   dialog.querySelectorAll('[data-grade-close]').forEach(button => button.onclick = close);
   dialog.onclick = event => { if (event.target === dialog) close(); };
@@ -147,9 +157,9 @@ document.addEventListener('DOMContentLoaded', () => {
     dialog.dataset.classId = classId;
     dialog.dataset.className = className || '';
     dialog.querySelector('[data-grade-context]').textContent = `Turma ${className || ''}`;
-    dialog.querySelector('[data-grade-visible]').checked = false;
     dialog.classList.remove('hidden');
     status('Nenhuma nota capturada.');
+    importFeedback('');
     renderPreview();
   }
 
@@ -198,31 +208,33 @@ document.addEventListener('DOMContentLoaded', () => {
       dialog.querySelector('[data-grade-context]').textContent =
         `${className} · ${subjectLabel(capture.subject)} · ${bimester}º Bim./${year}`;
       renderPreview();
-      status('Confira os nomes, as notas e a opção do card antes de importar.');
+      status('Confira os nomes e as notas antes de importar. As notas aparecerão nos cards dos alunos.');
     } catch (error) { capture = null; renderPreview(); status(error.message); }
     finally { button.disabled = false; }
   };
 
   dialog.querySelector('[data-grade-import]').onclick = async () => {
-    if (!capture || !canCapture(capture.classId)) { status('A captura não está disponível para esta turma.'); return; }
+    if (!capture || !canCapture(capture.classId)) { importFeedback('A captura não está disponível para esta turma.', 'error'); return; }
     const rows = previewRows(capture.snapshot, capture.classId);
     const selected = [...dialog.querySelectorAll('[data-grade-row]:checked')].map(input => rows[Number(input.dataset.gradeRow)])
       .filter(row => row?.studentId && !row.blocked && row.score !== null);
-    if (!selected.length) { status('Selecione ao menos uma nota válida.'); return; }
+    if (!selected.length) { importFeedback('Selecione ao menos uma nota válida.', 'error'); return; }
     const button = dialog.querySelector('[data-grade-import]');
     button.disabled = true;
-    status('Importando notas conferidas…');
+    importFeedback('Importando notas conferidas…');
     try {
       const { data, error } = await db.rpc('import_siap_bimester_grades', {
         p_school_id:schoolId(), p_class_id:capture.classId, p_year:capture.year,
         p_bimester:capture.bimester, p_subject:capture.subject,
         p_rows:selected.map(row => ({ student_id:row.studentId, score:row.score })),
-        p_show_on_card:dialog.querySelector('[data-grade-visible]').checked
+        p_show_on_card:true
       });
       if (error) throw error;
-      status(`${data} notas importadas. Os campos não selecionados e as notas vazias não foram alterados.`);
-      await loadGrades();
-    } catch (error) { status(`Nenhuma importação concluída: ${error.message}`); }
+      const cardsUpdated = await loadGrades();
+      importFeedback(cardsUpdated
+        ? `Notas importadas para os cards de ${data} aluno${Number(data) === 1 ? '' : 's'}.`
+        : 'Notas importadas, mas não foi possível atualizar os cards agora. Atualize a página.', cardsUpdated ? 'success' : 'error');
+    } catch (error) { importFeedback(`Nenhuma importação concluída: ${error.message}`, 'error'); }
     finally { button.disabled = false; }
   };
 
