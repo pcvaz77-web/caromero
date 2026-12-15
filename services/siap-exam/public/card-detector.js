@@ -48,5 +48,5 @@
 
 if(typeof WorkerGlobalScope!=='undefined' && self instanceof WorkerGlobalScope){
  let previous=null,stable=0;
- self.onmessage=event=>{try{const {buffer,width,height,expected}=event.data;const result=self.SiapCardDetector.inspect(new Uint8ClampedArray(buffer),width,height,expected);const still=self.SiapCardDetector.motion(previous,result.gray)<4;previous=result.gray;stable=result.ready&&still?stable+1:0;self.postMessage({ready:result.ready,capture:stable>=3,reason:result.reason});}catch{self.postMessage({capture:false,reason:'Ajuste o enquadramento ou toque em Ler agora.'});}};
+ self.onmessage=event=>{try{const {buffer,width,height,expected}=event.data;const result=self.SiapCardDetector.inspect(new Uint8ClampedArray(buffer),width,height,expected);const still=self.SiapCardDetector.motion(previous,result.gray)<4;previous=result.gray;stable=result.ready?(still?stable+1:1):0;self.postMessage({ready:result.ready,capture:stable>=2,reason:result.reason});}catch{self.postMessage({capture:false,reason:'Ajuste o enquadramento ou toque em Ler agora.'});}};
 }
