@@ -41,18 +41,20 @@ test('gabarito da segunda chamada baixa as respostas correspondentes à ordem im
   assert.match(content,/<td>2<\/td><td>História<\/td><td>D<\/td>/);
 });
 
-function setup({coordinator = true, complete = true, header = true, mixedSubjects = false, applicationDate = null, headerSubtitle = '', headerInstructions = null} = {}) {
+function setup({coordinator = true, complete = true, header = true, mixedSubjects = false, extraQuestion = false, applicationDate = null, headerSubtitle = '', headerInstructions = null} = {}) {
   let printed = false;
   let html = '';
   let message = '';
   let popupCount = 0;
   let headerFormOpened = false;
   const printButton = {};
-  const exam = {id:'prova-1',title:'BLOCO 1 - PORTUGUÊS',kind:'simulado',question_count:2,scheduled_on:applicationDate};
+  const exam = {id:'prova-1',title:'BLOCO 1 - PORTUGUÊS',kind:'simulado',question_count:extraQuestion?3:2,scheduled_on:applicationDate};
   const rows = [
     {test_id:exam.id,number:1,subject:'Português',statement:'Leia o texto.',alternatives:{A:'Casa',B:'Escola'},correct_answer:'RESPOSTA_SIGILOSA_1'},
     {test_id:exam.id,number:2,subject:mixedSubjects?'Ciências':'Português',statement:'Escolha a ideia principal.',alternatives:{A:'Ideia A',B:'Ideia B'},correct_answer:'RESPOSTA_SIGILOSA_2'}
   ];
+  if(extraQuestion)rows.push({test_id:exam.id,id:'questao-3',number:3,subject:'Português',statement:'Terceira questão.',alternatives:{A:'Sim',B:'Não'},correct_answer:'C'});
+  rows.forEach((row,index)=>{row.id ||= `questao-${index+1}`;});
   const popup = {
     document:{images:[],write(value){html=value;},close(){},getElementById:()=>printButton},
     focus(){},close(){},print(){printed=true;}
@@ -66,8 +68,22 @@ function setup({coordinator = true, complete = true, header = true, mixedSubject
     window:{CepiAnswerSheets:require('../cepi-answer-sheets.js'),CepiBlocks:blocksContext.window.CepiBlocks,open:()=>{popupCount++;return popup;}},Promise
   };
   vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(lockStart,source.indexOf('  async function printAnswerSheet(',lockStart))+'\nfunction addExamPreviewActions(){}\n'+source.slice(start,end)+'\nglobalThis.printTest = printTest;',context);
-  return {print:()=>context.printTest(exam.id),clickPrint:()=>printButton.onclick(),result:()=>({printed,html,message,popupCount,headerFormOpened})};
+  return {print:()=>context.printTest(exam.id),printSecondCall:()=>context.printTest(exam.id,true),clickPrint:()=>printButton.onclick(),result:()=>({printed,html,message,popupCount,headerFormOpened})};
 }
+
+test('cada clique na segunda chamada prepara outra ordem sem alterar a prova original',async()=>{
+  const fixture=setup({extraQuestion:true});
+  await fixture.printSecondCall();
+  const first=fixture.result().html;
+  await fixture.printSecondCall();
+  const second=fixture.result().html;
+  assert.notEqual(second,first);
+  assert.equal(fixture.result().printed,false);
+  for(const statement of ['Leia o texto.','Escolha a ideia principal.','Terceira questão.']){
+    assert.match(first,new RegExp(statement.replaceAll('.','\\.')));
+    assert.match(second,new RegExp(statement.replaceAll('.','\\.')));
+  }
+});
 
 test('a prova do aluno inclui questões e alternativas sem o gabarito interno',async()=>{
   const fixture=setup();

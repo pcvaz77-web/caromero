@@ -339,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('cepiWorkspaceContent').querySelector('[data-test-query]').oninput=event=>{testFilters.query=event.target.value;const position=event.target.selectionStart;renderTests();const next=$('cepiWorkspaceContent').querySelector('[data-test-query]');next.focus();next.setSelectionRange(position,position);};
     $('cepiWorkspaceContent').querySelectorAll('[data-test-filter]').forEach(select=>select.onchange=()=>{testFilters[select.dataset.testFilter]=select.value;renderTests();});
     if(manager())$('cepiWorkspaceContent').querySelectorAll('[data-action="print"]').forEach(button=>{
-      button.insertAdjacentHTML('afterend',actionButton('Segunda chamada · embaralhar questões','second-call',button.dataset.id));
+      button.insertAdjacentHTML('afterend',actionButton('Reutilizar prova em segunda chamada','second-call',button.dataset.id));
     });
     bindActions({'questions':id => renderQuestions(id),'adapt-setup':id=>adaptationSetupForm(tests.find(t=>t.id===id)),'written-adaptation':openWrittenAdaptation,'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'second-call':id=>printTest(id,true),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
   }
@@ -1094,7 +1094,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const misplaced=test.kind==='bloco'?rows.filter(q=>window.CepiBlocks.subjectForNumber(test,q.number)!==q.subject):[];
     $('cepiWorkspaceContent').innerHTML = `<div class="cepi-workspace-toolbar" id="cepiQuestionsToolbar">${canAddQuestion(test) ? actionButton('＋ Inserir questões','new-question',testId,true) + actionButton('Usar as questões do banco','import-question',testId) : ''}${manager()&&test.status!=='draft'?actionButton('Imprimir prova do aluno','print-student',testId,true):''}${manager()&&test.status!=='draft'?(window.CepiBlocks.enemModel(test)?'':actionButton('Imprimir cartões-resposta','print-cards',testId))+actionButton('Gabarito oficial','print-key',testId):''}${manager()&&(!examHeader?.school_name || !examHeader?.state_name) ? actionButton('Configurar cabeçalho','header',testId) : ''}${manager()?actionButton('Excluir prova','delete-test',testId):''}</div><h4>${esc(displayTitle(test.title))}</h4><p class="meta">${rows.length} de ${test.question_count} questões previstas · ${esc(test.answer_format)}</p>${manager()?`<p class="cepi-workspace-hint">Confira as questões enviadas pelos professores. O gabarito mostrado aqui é interno e não aparece na prova do aluno.${rows.length<test.question_count?` Faltam ${test.question_count-rows.length} questões para imprimir.`:''}</p>`:''}<div class="cepi-workspace-list cepi-workspace-questions">${rows.map(q=>`<article class="cepi-workspace-item cepi-question-card"><h4>Questão ${q.number} · ${esc(q.subject)}</h4>${rich().render(q.statement,schoolId)}${Object.entries(q.alternatives||{}).filter(([,value])=>value).map(([letter,value])=>`<p>${esc(letter)}) ${esc(value)}</p>`).join('')}<p>Gabarito interno: <strong>${esc(q.correct_answer)}</strong></p>${canEditQuestion(test)?actionButton('Editar questão','edit-question',q.id):''}${canAddQuestion(test)?actionButton('Retirar da prova','remove-question',q.id):''}</article>`).join('') || '<div class="cepi-empty">Nenhuma questão cadastrada.</div>'}</div>`;
     if(canAdaptWrittenTest(test))$('cepiQuestionsToolbar').insertAdjacentHTML('beforeend',actionButton('Prova adaptada escrita','written-adaptation',test.id));
-    if(manager()&&test.status!=='draft')$('cepiQuestionsToolbar').insertAdjacentHTML('beforeend',actionButton('Segunda chamada · embaralhar questões','second-call',test.id));
+    if(manager()&&test.status!=='draft')$('cepiQuestionsToolbar').insertAdjacentHTML('beforeend',actionButton('Reutilizar prova em segunda chamada','second-call',test.id));
     if(misplaced.length){
       const warning=document.createElement('p');
       warning.className='cepi-workspace-hint';
@@ -1532,7 +1532,16 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch(error) {popup.close();fail(error);return;}
     }
     if (rows.length !== test.question_count) {popup.close();message('Complete a quantidade prevista de questões antes de imprimir.'); return; }
-    if(secondCall)rows=window.CepiBlocks.secondCall(rows);
+    if(secondCall){
+      const lastOrders=printTest.lastSecondCallOrders ||= new Map();
+      const previous=lastOrders.get(id);
+      const order=items=>items.map(q=>`${q.id}:${q.number}`).join('|');
+      let shuffled=window.CepiBlocks.secondCall(rows,Math.random);
+      for(let attempt=0;previous&&order(shuffled)===previous&&attempt<8;attempt++)shuffled=window.CepiBlocks.secondCall(rows,Math.random);
+      if(previous&&order(shuffled)===previous)shuffled=window.CepiBlocks.secondCall(shuffled,()=>0.999);
+      rows=shuffled;
+      lastOrders.set(id,order(rows));
+    }
     const enemModel=window.CepiBlocks.enemModel(test);
     if(enemModel){
       try{
