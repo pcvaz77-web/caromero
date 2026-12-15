@@ -162,14 +162,17 @@ test('modo QR identifica qualquer cartão antes de enviar a leitura das bolinhas
   await a.timers.splice(a.timers.findIndex(fn=>fn.name==='poll'),1)[0]();await settle();
   a.w.document.getElementById('mode-qr').click();
   assert.equal(a.w.document.getElementById('student-name-choice').hidden,true);
+  assert.equal(a.w.document.getElementById('read-card-qr').hidden,true);
+  assert.equal(a.w.document.getElementById('mode-qr').textContent,'Identificar por QR');
   assert.equal(a.w.document.getElementById('camera').disabled,false);
   a.w.BarcodeDetector=class{async detect(){return [{rawValue:code}];}};
   const video=a.w.document.getElementById('video');Object.defineProperty(video,'videoHeight',{value:100});
   a.w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
   a.w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/jpeg;base64,AAAA';
-  a.w.document.getElementById('read-card-qr').click();await settle();
+  a.w.document.getElementById('camera').click();await settle();
   a.w.document.getElementById('snap').click();await settle();
   assert.match(a.w.document.getElementById('identified-student').textContent,/ALUNO FICTÍCIO/);
+  assert.equal(a.w.document.getElementById('read-card-qr').hidden,false);
   assert.equal(a.w.document.getElementById('camera-view').hidden,true);
   a.w.document.getElementById('read-card-answers').click();await settle();
   a.w.document.getElementById('snap').click();await settle();

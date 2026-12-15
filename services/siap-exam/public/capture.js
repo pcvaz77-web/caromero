@@ -110,7 +110,7 @@
       stopCamera();
       $('identified-student').textContent=result.student.name;
       $('identified-card').hidden=false;
-      $('read-card-qr').textContent='Ler outro QR Code';
+      $('read-card-qr').hidden=false;
       updateStep();setEnabled();
       tell(`${result.student.name} identificado. Agora leia as bolinhas deste mesmo cartão.`);
       $('identified-card').scrollIntoView?.({block:'center',behavior:'smooth'});
@@ -251,7 +251,7 @@
   function setStudentMode(mode){
     if(mode==='qr'&&!cardQrAvailable)return;
     stopCamera();identifiedCard=null;studentMode=mode;$('student-select').value='';
-    $('identified-card').hidden=true;$('read-card-qr').textContent='Ler QR Code do cartão';
+    $('identified-card').hidden=true;$('read-card-qr').hidden=true;
     $('mode-name').setAttribute('aria-pressed',String(mode==='name'));
     $('mode-qr').setAttribute('aria-pressed',String(mode==='qr'));
     $('student-name-choice').hidden=mode!=='name';$('student-qr-choice').hidden=mode!=='qr';
@@ -259,7 +259,7 @@
   }
   $('mode-name').onclick=()=>setStudentMode('name');
   $('mode-qr').onclick=()=>setStudentMode('qr');
-  $('read-card-qr').onclick=()=>{identifiedCard=null;$('student-select').value='';$('identified-card').hidden=true;updateStep();camera();};
+  $('read-card-qr').onclick=()=>{identifiedCard=null;$('student-select').value='';$('identified-card').hidden=true;$('read-card-qr').hidden=true;updateStep();camera();};
   $('read-card-answers').onclick=()=>{if(identifiedCard)camera();};
   $('retake').onclick = reset;
   function enqueue() {
@@ -438,7 +438,7 @@
   $('student-select').onchange=()=>{updateStep();setEnabled();if($('student-select').value)camera();};
   $('result-student').onchange=resultScore;
   $('result-photo-button').onclick=async()=>{try{const id=resultItem.id,data=await api('mobile-image',{id});if(resultItem.id===id){$('result-photo').src=data.image;$('result-photo').hidden=false;}}catch(e){tell(e.message);}};
-  function nextStudent(){dismissed.add(resultItem.id);resultItem=null;$('mobile-result').hidden=true;document.body.classList.remove('mobile-reviewing');focusedCapture='';$('student-select').value='';identifiedCard=null;$('identified-card').hidden=true;$('read-card-qr').textContent='Ler QR Code do cartão';updateStep();setEnabled();$('student-choice').scrollIntoView?.({block:'center',behavior:'smooth'});tell(studentMode==='qr'?'Próximo cartão: leia o QR Code do cabeçalho.':'Próximo aluno: escolha o nome para abrir a câmera.');}
+  function nextStudent(){dismissed.add(resultItem.id);resultItem=null;$('mobile-result').hidden=true;document.body.classList.remove('mobile-reviewing');focusedCapture='';$('student-select').value='';identifiedCard=null;$('identified-card').hidden=true;$('read-card-qr').hidden=true;updateStep();setEnabled();$('student-choice').scrollIntoView?.({block:'center',behavior:'smooth'});tell(studentMode==='qr'?'Próximo cartão: leia o QR Code do cabeçalho.':'Próximo aluno: escolha o nome para abrir a câmera.');}
   $('result-confirm').onclick=async()=>{
     if(confirming)return;confirming=true;
     $('result-confirm').disabled=true;
