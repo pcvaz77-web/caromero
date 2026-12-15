@@ -50,7 +50,7 @@
     const [p1,a1,p2,a2]=entry.row.boxes;
     const present=call===1?p1:p2,absent=call===1?a1:a2,other=call===1?[p2,a2]:[p1,a1];
     if(entry.row.unavailable||absent.disabled||(!absent.checked&&(present.disabled||entry.row.boxes.slice(4).some(box=>box.disabled))))throw new Error(`Os campos de ${entry.name} estão bloqueados no SIAP. Confira a situação do aluno.`);
-    if(other.some(box=>box.checked))throw new Error(`${entry.name} já tem situação registrada na chamada oposta no SIAP. Confira antes de lançar os acertos.`);
+    if((call===1&&other.some(box=>box.checked))||(call===2&&p1.checked))throw new Error(`${entry.name} já tem situação incompatível na chamada oposta no SIAP. Confira antes de lançar os acertos.`);
     if(entry.marks.length!==entry.row.boxes.length-4)throw new Error('Quantidade de campos do SIAP diferente da prova.');
     return {present,absent,questions:entry.row.boxes.slice(4)};
   }

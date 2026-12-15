@@ -29,7 +29,8 @@
   }
   function draw(){
     if(!host)return;
-    host.innerHTML=`<section class="cm-card cm-exam"><h3>Cartões do Meu CEPI</h3><p>O gabarito e a divisão por disciplina vêm da prova salva no Carômetro.</p><button type="button" class="cm-btn" data-cepi-refresh ${busy?'disabled':''}>${busy?'Atualizando…':'Atualizar cartões'}</button><p role="status" aria-live="polite" class="cm-cepi-message" data-state="${messageState}" data-cepi-message>${escape(message)}</p>${entries.length?`<p><strong>${escape(snapshot.context.subject)}</strong> · ${snapshot.context.total} questões · ${escape(snapshot.context.className)} · 1ª chamada</p>${entries.map(entry=>`<p>${escape(entry.name)} · ${entry.marks.filter(Boolean).length}/${entry.marks.length} acertos</p>`).join('')}<button type="button" class="cm-btn cm-primary" data-cepi-apply ${busy?'disabled':''}>${busy?'Enviando…':'Enviar cartões para o SIAP'}</button><p>A extensão preencherá a 1ª chamada e os acertos dos cartões conferidos. Depois, clique em <strong>Salvar</strong> no SIAP.</p>`:''}${skipped.length?`<div role="status"><strong>Cartões não lançáveis:</strong><ul>${skipped.map(item=>`<li>${escape(item.name)} — ${escape(item.reason)}</li>`).join('')}</ul></div>`:''}</section>`;
+    const call=Number(room?.meta?.callNumber)||1;
+    host.innerHTML=`<section class="cm-card cm-exam"><h3>Cartões do Meu CEPI</h3><p>O gabarito e a divisão por disciplina vêm da prova salva no Carômetro.</p><button type="button" class="cm-btn" data-cepi-refresh ${busy?'disabled':''}>${busy?'Atualizando…':'Atualizar cartões'}</button><p role="status" aria-live="polite" class="cm-cepi-message" data-state="${messageState}" data-cepi-message>${escape(message)}</p>${entries.length?`<p><strong>${escape(snapshot.context.subject)}</strong> · ${snapshot.context.total} questões · ${escape(snapshot.context.className)} · ${call}ª chamada</p>${entries.map(entry=>`<p>${escape(entry.name)} · ${entry.marks.filter(Boolean).length}/${entry.marks.length} acertos</p>`).join('')}<button type="button" class="cm-btn cm-primary" data-cepi-apply ${busy?'disabled':''}>${busy?'Enviando…':'Enviar cartões para o SIAP'}</button><p>A extensão preencherá a ${call}ª chamada e os acertos dos cartões conferidos. Depois, clique em <strong>Salvar</strong> no SIAP.</p>`:''}${skipped.length?`<div role="status"><strong>Cartões não lançáveis:</strong><ul>${skipped.map(item=>`<li>${escape(item.name)} — ${escape(item.reason)}</li>`).join('')}</ul></div>`:''}</section>`;
     host.querySelector('[data-cepi-refresh]').onclick=refresh;
     host.querySelector('[data-cepi-apply]')?.addEventListener('click',applyAll);
   }
@@ -37,7 +38,8 @@
     if(busy||!room||!status)return;
     const ids=new Set(entries.map(entry=>entry.captureId));
     if(!ids.size){message='Nenhum cartão conferido está pronto para enviar.';messageState='error';draw();return;}
-    const call=1;
+    const call=Number(room.meta?.callNumber)||1;
+    if(![1,2].includes(call)){message='Chamada inválida na sessão do Carômetro.';messageState='error';draw();return;}
     busy=true;
     message='Enviando cartões: marcando presença e preparando os campos de acertos…';messageState='loading';
     draw();
@@ -53,7 +55,7 @@
       ready.forEach(entry=>Dom.setPresence(entry,call));
       ready.forEach(entry=>Dom.ensureQuestionsEnabled(entry));
       ready.forEach(entry=>Dom.applyMarks(entry));
-      message=`${ready.length} aluno(s) preenchido(s) na 1ª chamada. Confira e clique em Salvar no SIAP.${latestPlan.skipped.length?` ${latestPlan.skipped.length} cartão(ões) ignorado(s); veja a lista abaixo.`:''}`;messageState='success';
+      message=`${ready.length} aluno(s) preenchido(s) na ${call}ª chamada. Confira e clique em Salvar no SIAP.${latestPlan.skipped.length?` ${latestPlan.skipped.length} cartão(ões) ignorado(s); veja a lista abaixo.`:''}`;messageState='success';
     }catch(error){message=error.message||'Não foi possível enviar os cartões.';messageState='error';}
     finally{busy=false;draw();}
   }

@@ -92,6 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   let access = null;
   let tests = [];
+  let secondCallVersions = [];
   let adaptationSetups = [];
   let questions = [];
   let questionBank = [];
@@ -205,7 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (accessError) throw accessError;
     const nextAccess = Array.isArray(context) ? context[0] : context;
     if (!nextAccess?.enabled) throw new Error('Meu CEPI não está habilitado nesta escola.');
-    const [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult] = await Promise.all([
+    const [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult,versionResult] = await Promise.all([
       db.from('school_members').select('role').eq('school_id',requestedSchool).eq('user_id',auth.user.id).eq('status','active').maybeSingle(),
       fetchAll(()=>db.from('cepi_tests').select('*').eq('school_id',requestedSchool).order('created_at',{ascending:false}).order('id')),
       fetchAll(()=>db.from('cepi_test_adaptation_setup').select('*').eq('school_id',requestedSchool).order('test_id')),
@@ -217,13 +218,14 @@ document.addEventListener('DOMContentLoaded', () => {
       fetchAll(()=>db.from('cepi_group_students').select('*').eq('school_id',requestedSchool).is('ended_at',null).order('id')),
       db.from('observation_options').select('label,is_pinned,is_top_priority').eq('school_id',requestedSchool),
       db.from('classes').select('id,name,archived_at').eq('school_id',requestedSchool).order('name'),
-      fetchAll(()=>db.from('students').select('id,school_id,full_name,class_id,enrollment_status,has_report,photo_path').eq('school_id',requestedSchool).order('full_name').order('id'))
+      fetchAll(()=>db.from('students').select('id,school_id,full_name,class_id,enrollment_status,has_report,photo_path').eq('school_id',requestedSchool).order('full_name').order('id')),
+      fetchAll(()=>db.from('cepi_second_call_versions').select('*').eq('school_id',requestedSchool).order('created_at',{ascending:false}).order('id'))
     ]);
-    const firstError = [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult].find(result => result.error)?.error;
+    const firstError = [roleResult,testResult,adaptationResult,questionResult,bankResult,headerResult,groupResult,groupClassResult,groupStudentResult,observationResult,classResult,studentResult,versionResult].find(result => result.error)?.error;
     if (firstError) throw firstError;
     if (window.getActiveSchoolId?.() !== requestedSchool) throw new Error('A escola ativa mudou. Abra Meu CEPI novamente.');
     schoolId = requestedSchool; access = nextAccess; userId = auth.user?.id; memberRole = roleResult.data?.role || '';
-    tests = testResult.data || []; adaptationSetups=adaptationResult.data||[]; questions = questionResult.data || []; questionBank = bankResult.data || []; results = []; examHeader = headerResult.data || null; groups = groupResult.data || [];
+    tests = testResult.data || []; secondCallVersions=versionResult.data||[]; adaptationSetups=adaptationResult.data||[]; questions = questionResult.data || []; questionBank = bankResult.data || []; results = []; examHeader = headerResult.data || null; groups = groupResult.data || [];
     groupClasses = groupClassResult.data || []; groupStudents = groupStudentResult.data || [];
     groupTeachers = []; groupTeachersLoaded = false;
     observationOptions = observationResult.data || [];
@@ -341,7 +343,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if(manager())$('cepiWorkspaceContent').querySelectorAll('[data-action="print"]').forEach(button=>{
       button.insertAdjacentHTML('afterend',actionButton('Reutilizar prova em segunda chamada','second-call',button.dataset.id));
     });
-    bindActions({'questions':id => renderQuestions(id),'adapt-setup':id=>adaptationSetupForm(tests.find(t=>t.id===id)),'written-adaptation':openWrittenAdaptation,'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'second-call':id=>printTest(id,true),'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
+    $('cepiWorkspaceContent').querySelectorAll('.cepi-workspace-list > article').forEach((card,index)=>{
+      if((manager()||assignedToTest(visible[index]))&&secondCallVersions.some(item=>item.test_id===visible[index]?.id))card.querySelector('.cepi-workspace-actions')?.insertAdjacentHTML('beforeend',actionButton('Versões da 2ª chamada','second-call-versions',visible[index].id));
+    });
+    bindActions({'questions':id => renderQuestions(id),'adapt-setup':id=>adaptationSetupForm(tests.find(t=>t.id===id)),'written-adaptation':openWrittenAdaptation,'duplicate-test':id=>duplicateTestForm(tests.find(t=>t.id===id)),'print':id => printTest(id),'second-call':id=>printTest(id,true),'second-call-versions':renderSecondCallVersions,'print-cards':id=>answerSheetForm(id),'print-key':id=>printAnswerSheet(id,true),'correct-cards':id=>correctionForm(id),'record-result':id=>resultForm(tests.find(t=>t.id===id)),'edit-test':id => testForm(tests.find(t => t.id === id)),'assign-teachers':id=>assignmentForm(tests.find(t=>t.id===id)),'delete-test':id=>deleteTest(id),'restore-test':id=>restoreTest(id)});
   }
   function showTeacherProofPicker() {
     if(!editor()||manager()||!ensureContext())return;
@@ -852,16 +857,23 @@ document.addEventListener('DOMContentLoaded', () => {
     if(start)start.textContent='Gerar QR Code para esta prova';
     return true;
   }
-  function correctionForm(id) {
+  function correctionForm(id,versionId=null) {
     const test=tests.find(item=>item.id===id);
     if(!test||test.deleted_at||!['ready','applied'].includes(test.status)||!editor()||!assignedToTest(test)||!ensureContext())return;
-    try { window.CepiAnswerSheets.prepare(test,questions); }
+    const version=versionId?secondCallVersions.find(item=>item.id===versionId&&item.test_id===id):null;
+    if(versionId&&!version)return message('Versão da segunda chamada não encontrada. Atualize a lista.');
+    try { window.CepiAnswerSheets.prepare(test,version?rowsForSecondCallVersion(test,questions.filter(item=>item.test_id===id),version):questions); }
     catch(error){message(error.message);return;}
-    const previous=proofPreviousView(id);
+    const previous=versionId?{label:'Versões da 2ª chamada',action:()=>renderSecondCallVersions(id)}:proofPreviousView(id);
     setWorkspaceBack(previous.label, previous.action);
     const expired=expireCorrectionSession();
     const relevant=classes.filter(item=>test.class_ids?.includes(item.id));
     $('cepiWorkspaceContent').innerHTML=`<div class="cepi-workspace-form"><div class="cepi-workspace-toolbar"><button type="button" class="btn secondary" id="cepiCorrectionBack">← Provas</button></div><h4>Corrigir cartões · ${esc(displayTitle(test.title))}</h4><ol class="cepi-correction-steps"><li>Selecione a turma ativa e a chamada desta prova.</li><li>Toque em <strong>Gerar QR Code para esta prova</strong>. O gabarito salvo e os alunos serão preparados automaticamente.</li><li>O código aparecerá <strong>nesta tela</strong>. No celular, abra a câmera e aponte para ele; a página de leitura abrirá para escolher o aluno e fotografar seu cartão-resposta.</li></ol><label>Turma<select id="cepiCorrectionClass"><option value="">Selecione</option>${relevant.map(item=>`<option value="${esc(item.id)}">${esc(item.name)}${item.archived_at?' · turma arquivada':''}</option>`).join('')}</select></label><p id="cepiCorrectionClassStatus" class="cepi-class-status" role="status">Selecione uma turma ativa vinculada a esta prova.</p><div id="cepiCorrectionRecovery"></div><label>Chamada<select id="cepiCorrectionCall"><option value="1">1ª chamada</option><option value="2">2ª chamada</option></select></label><div id="cepiCorrectionExtensionSetup" class="cepi-workspace-hint"></div><div class="actions"><button type="button" class="btn primary" id="cepiCorrectionStart" disabled>Gerar QR Code para esta prova</button></div><p id="cepiCorrectionActionStatus" class="cepi-workspace-hint" role="status" hidden></p><div id="cepiCorrectionLive" role="status"></div></div>`;
+    if(version){
+      $('cepiCorrectionCall').value='2';
+      $('cepiCorrectionCall').disabled=true;
+      $('cepiWorkspaceContent').querySelector('h4').textContent=`Corrigir cartões · 2ª chamada · versão ${version.version_number}`;
+    }
     if(test.kind!=='bloco'){
       const note=document.createElement('p');note.className='cepi-workspace-hint';
       note.textContent='Esta prova será corrigida e registrada no Carômetro. O preenchimento automático no SIAP é exclusivo das provas de bloco.';
@@ -937,7 +949,7 @@ document.addEventListener('DOMContentLoaded', () => {
         result=connection;
         if(!start.isConnected||!ensureContext())return false;
         if(school.unavailable){extensionStatus.dataset.state='error';extensionStatus.textContent='Não foi possível verificar a liberação da correção para esta escola. Tente novamente.';connect.disabled=false;return false;}
-        const compatible=window.CepiCorrection.supportsExtension(result?.extensionVersion);
+        const compatible=window.CepiCorrection.supportsExtension(result?.extensionVersion)&&(!versionId||window.CepiCorrection.supportsSecondCall(result?.extensionVersion));
         const active=school.enabled!==false&&result?.ok===true&&result.license?.examAccess?.active===true;
         extensionReady=active&&compatible;
         install.hidden=school.enabled===false || extensionReady || (extensionResponded(result) && !active);
@@ -958,7 +970,7 @@ document.addEventListener('DOMContentLoaded', () => {
         extensionStatus.dataset.state=extensionReady?'success':'error';
         extensionStatus.textContent=extensionReady
           ? '✓ Extensão instalada e conectada neste computador. Selecione uma turma ativa e gere o QR Code abaixo.'
-          : active ? 'Esta prova exige a extensão 0.28.34 ou mais recente. Atualize pela Chrome Web Store e recarregue o Carômetro.' : reason;
+          : active ? `Esta prova exige a extensão ${versionId?'0.28.216':'0.28.34'} ou mais recente. Atualize pela Chrome Web Store e recarregue o Carômetro.` : reason;
         connect.disabled=false;
         return extensionReady;
       })().finally(()=>{connectionTask=null;updateStartAvailability();});
@@ -977,22 +989,23 @@ document.addEventListener('DOMContentLoaded', () => {
       showActionStatus('');
       if(!extensionReady && !await connectExtension()){showActionStatus(extensionStatus.textContent);return;}
       expireCorrectionSession();
-      if(correction && (correction.schoolId!==schoolId||correction.testId!==id||correction.classId!==classId)){showActionStatus('Encerre a sessão de correção anterior antes de trocar de prova ou turma.');return;}
+      const callNumber=versionId?2:Number($('cepiCorrectionCall').value);
+      if(correction && (correction.schoolId!==schoolId||correction.testId!==id||correction.classId!==classId||correction.versionId!==versionId||correction.callNumber!==callNumber)){showActionStatus('Encerre a sessão de correção anterior antes de trocar de prova, turma, chamada ou versão.');return;}
       if(correction){renderCorrectionLive(test,true);return;}
       const button=$('cepiCorrectionStart');button.disabled=true;button.textContent='Preparando gabarito e QR Code…';showActionStatus(`Preparando o gabarito de ${test.question_count} questões e os alunos da turma ${selectedClass.name}…`,'loading');
       let room=null;
       try{
-        const prepared=window.CepiAnswerSheets.prepare(test,questions);
+        const prepared=window.CepiAnswerSheets.prepare(test,version?rowsForSecondCallVersion(test,questions.filter(item=>item.test_id===id),version):questions);
         const currentStudents=await fetchAll(()=>db.from('students').select('id,school_id,full_name,class_id,enrollment_status,has_report,photo_path').eq('school_id',schoolId).eq('class_id',classId).eq('enrollment_status','active').order('full_name').order('id'));
         if(currentStudents.error)throw currentStudents.error;
         const roster=(currentStudents.data||[]).map(student=>({id:student.id,name:student.full_name}));
         if(!roster.length)throw new Error(emptyClassMessage(classId));
         students=students.filter(student=>student.class_id!==classId||student.enrollment_status!=='active').concat(currentStudents.data);
         const subjectMap=[...new Set(prepared.rows.map(row=>row.subject))].map(subject=>({subject,numbers:prepared.rows.filter(row=>row.subject===subject).map(row=>row.number)}));
-        const cepiMeta={schoolId,testId:id,schoolName:examHeader?.school_name||'',className:labelClass(classId),academicYear:test.academic_year,bimester:test.bimester,stage:test.stage,examType:test.kind==='bloco'?'bloco':window.CepiBlocks.enemModel(test)?'enem':test.kind,blockNumber:test.block_number,subjectMap};
+        const cepiMeta={schoolId,testId:id,secondCallVersionId:versionId||null,callNumber,schoolName:examHeader?.school_name||'',className:labelClass(classId),academicYear:test.academic_year,bimester:test.bimester,stage:test.stage,examType:test.kind==='bloco'?'bloco':window.CepiBlocks.enemModel(test)?'enem':test.kind,blockNumber:test.block_number,subjectMap};
         const created=await correctionApi('create',{context:`${displayTitle(test.title)} · ${labelClass(classId)} · ${test.question_count} questões`,mobileWorkflow:true,cepiMeta});
         room=created;
-        const session={room,schoolId,testId:id,classId,meta:cepiMeta,saved:new Set(),lastStatus:null,heartbeatAt:Date.now()};
+        const session={room,schoolId,testId:id,classId,versionId,callNumber,prepared,meta:cepiMeta,saved:new Set(),lastStatus:null,heartbeatAt:Date.now()};
         await correctionApi('key',{key:window.CepiCorrection.key(prepared)},session);
         await correctionApi('roster',{roster,binding:`${schoolId}:${id}:${classId}`},session);
         correction=session;
@@ -1001,15 +1014,16 @@ document.addEventListener('DOMContentLoaded', () => {
       }catch(error){if(room)correctionApi('close',{}, {room}).catch(()=>{});button.textContent='Gerar QR Code para esta prova';showActionStatus(error.message||'Não foi possível gerar o QR Code.');actionStatus.scrollIntoView({block:'nearest'});}
       finally{updateStartAvailability();}
     };
-    if(correction?.schoolId===schoolId&&correction.testId===id){$('cepiCorrectionClass').value=correction.classId;$('cepiCorrectionClass').onchange();renderCorrectionLive(test,true);}
+    if(correction?.schoolId===schoolId&&correction.testId===id&&correction.versionId===versionId){$('cepiCorrectionClass').value=correction.classId;$('cepiCorrectionClass').onchange();renderCorrectionLive(test,true);}
   }
   function renderCorrectionLive(test,reveal=false) {
     if(!correction || correction.testId!==test.id)return;
     if(expireCorrectionSession())return;
+    if($('cepiCorrectionCall')){$('cepiCorrectionCall').value=String(correction.callNumber);$('cepiCorrectionCall').disabled=true;}
     const target=$('cepiCorrectionLive');if(!target)return;
     const qr=window.qrcode(0,'M');
     qr.addData(`https://correcao.sistemacarometro.com.br/#session=${correction.room.id}&token=${correction.room.mobile}`);qr.make();
-    target.innerHTML=`<div class="cepi-workspace-item"><h4>QR Code pronto · turma ${esc(labelClass(correction.classId))}</h4><p>Abra a câmera do celular e aponte para o código abaixo. Toque no link que aparecer para abrir a página de leitura; nela, selecione o aluno e fotografe o cartão-resposta. O gabarito desta prova já está preparado. O código expira às ${new Date(correction.room.expires).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}. Não compartilhe esta imagem.</p><div id="cepiCorrectionQr" style="width:min(260px,100%);margin:auto"></div><div id="cepiCorrectionResults">Aguardando cartões dos alunos. Leia o QR Code no celular para começar.</div><div class="cepi-workspace-actions"><button type="button" class="btn primary" id="cepiCorrectionSave">Registrar correções conferidas</button><button type="button" class="btn cepi-correction-cancel" id="cepiCorrectionClose">Cancelar as leituras feitas</button></div><p id="cepiCorrectionFeedback" class="cepi-correction-feedback" role="status" aria-live="polite"></p></div>`;
+    target.innerHTML=`<div class="cepi-workspace-item"><h4>QR Code pronto · ${correction.versionId?'2ª chamada · ':''}turma ${esc(labelClass(correction.classId))}</h4><p>Abra a câmera do celular e aponte para o código abaixo. Toque no link que aparecer para abrir a página de leitura; nela, selecione o aluno e fotografe seu cartão-resposta. O gabarito ${correction.versionId?'desta versão':'desta prova'} já está preparado. O código expira às ${new Date(correction.room.expires).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}. Não compartilhe esta imagem.</p><div id="cepiCorrectionQr" style="width:min(260px,100%);margin:auto"></div><div id="cepiCorrectionResults">Aguardando cartões dos alunos. Leia o QR Code no celular para começar.</div><div class="cepi-workspace-actions"><button type="button" class="btn primary" id="cepiCorrectionSave">Registrar correções conferidas</button><button type="button" class="btn cepi-correction-cancel" id="cepiCorrectionClose">Cancelar as leituras feitas</button></div><p id="cepiCorrectionFeedback" class="cepi-correction-feedback" role="status" aria-live="polite"></p></div>`;
     $('cepiCorrectionQr').innerHTML=qr.createSvgTag({cellSize:4,margin:8,scalable:true});
     const start=$('cepiCorrectionStart');
     if(start)start.textContent='Mostrar QR Code da sessão';
@@ -1020,7 +1034,7 @@ document.addEventListener('DOMContentLoaded', () => {
       heading.focus({preventScroll:true});
     }
     $('cepiCorrectionSave').onclick=()=>saveCorrectionResults(test);
-    $('cepiCorrectionClose').onclick=async()=>{if(!window.confirm('Cancelar as leituras desta sessão? Os resultados já registrados no Carômetro continuarão salvos.'))return;try{await correctionApi('close');correction=null;if(correctionPoll){clearInterval(correctionPoll);correctionPoll=null;}correctionForm(test.id);message('Leituras da sessão canceladas.');}catch(error){if(!expireCorrectionSession())correctionFeedback(error.message||'Não foi possível cancelar as leituras.');}};
+    $('cepiCorrectionClose').onclick=async()=>{if(!window.confirm('Cancelar as leituras desta sessão? Os resultados já registrados no Carômetro continuarão salvos.'))return;try{const versionId=correction.versionId;await correctionApi('close');correction=null;if(correctionPoll){clearInterval(correctionPoll);correctionPoll=null;}correctionForm(test.id,versionId);message('Leituras da sessão canceladas.');}catch(error){if(!expireCorrectionSession())correctionFeedback(error.message||'Não foi possível cancelar as leituras.');}};
     if(!correctionPoll)correctionPoll=setInterval(()=>pollCorrection(test),3500);
     pollCorrection(test);
   }
@@ -1037,7 +1051,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const target=$('cepiCorrectionResults');if(!target)return;
       const names=new Map(students.map(student=>[student.id,student.full_name]));
       const cards=(status.items||[]).filter(item=>item.kind==='student'&&!item.discarded);
-      target.innerHTML=cards.length?`<p>${cards.length} cartão(ões) recebido(s). Revise cada leitura no celular antes de registrar.</p><div class="cepi-workspace-list">${cards.map(item=>{const studentId=item.review?.studentId||item.selectedStudentId;const answers=item.review?.answers||item.result?.answers;const score=Array.isArray(answers)?window.CepiBlocks.summarize(test,questions,answers):null;return `<div class="cepi-workspace-item"><strong>${esc(names.get(studentId)||'Aluno não identificado')}</strong> · ${esc(item.status)} · ${item.review?.reviewed?'Conferido no celular':'Aguardando conferência'}${score?` · ${score.correct}/${score.total} acertos`:''}${session.saved.has(item.id)?' · Registrado no Carômetro':''}</div>`;}).join('')}</div>`:'Aguardando cartões…';
+      target.innerHTML=cards.length?`<p>${cards.length} cartão(ões) recebido(s). Revise cada leitura no celular antes de registrar.</p><div class="cepi-workspace-list">${cards.map(item=>{const studentId=item.review?.studentId||item.selectedStudentId;const answers=item.review?.answers||item.result?.answers;const score=Array.isArray(answers)?window.CepiBlocks.summarize(test,questions,answers,session.prepared?.answers):null;return `<div class="cepi-workspace-item"><strong>${esc(names.get(studentId)||'Aluno não identificado')}</strong> · ${esc(item.status)} · ${item.review?.reviewed?'Conferido no celular':'Aguardando conferência'}${score?` · ${score.correct}/${score.total} acertos`:''}${session.saved.has(item.id)?' · Registrado no Carômetro':''}</div>`;}).join('')}</div>`:'Aguardando cartões…';
     }catch(error){if(!expireCorrectionSession(session))message(error.message);}
     finally{session.polling=false;}
   }
@@ -1056,7 +1070,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if(existing.error)throw existing.error;
       const saved=new Set((existing.data||[]).map(item=>item.capture_ref));let count=0;
       for(const entry of entries.filter(item=>!saved.has(item.capture_ref))){
-        const result=await db.from('cepi_test_results').insert({school_id:schoolId,test_id:test.id,student_id:entry.student_id,call_number:Number($('cepiCorrectionCall').value),answers:entry.answers,source:'extension',capture_ref:entry.capture_ref,reviewed_by:userId});
+        const result=await db.from('cepi_test_results').insert({school_id:schoolId,test_id:test.id,student_id:entry.student_id,call_number:session.callNumber,second_call_version_id:session.versionId||null,answers:entry.answers,source:'extension',capture_ref:entry.capture_ref,reviewed_by:userId});
         if(result.error)throw result.error;
         session.saved.add(entry.capture_ref);count++;
       }
@@ -1069,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!synced.cepiMetaUpdated)throw new Error('As correções foram salvas, mas o Assistente SIAP ainda usa o cabeçalho antigo. Atualize a extensão e clique novamente em Registrar correções conferidas.');
       }
       session.meta=newMeta;
-      correctionFeedback('Registrado no Carômetro. Continue no SIAP para efetivar a correção e salvar a prova.','success');
+      correctionFeedback(`Registrado no Carômetro. Continue no SIAP para efetivar a ${session.callNumber}ª chamada e salvar a prova.`,'success');
       pollCorrection(test);
     }catch(error){if(!expireCorrectionSession(session))correctionFeedback(`Verifique a situação: ${error.message||'Não foi possível registrar as correções.'}`);}
     finally{if(button)button.disabled=false;}
@@ -1258,7 +1272,7 @@ document.addEventListener('DOMContentLoaded', () => {
     for(let offset=0;;offset+=1000){const response=await db.from('cepi_test_results').select('*').eq('school_id',schoolId).in('test_id',ids).order('id').range(offset,offset+999);if(response.error)return fail(response.error);collected.push(...(response.data||[]));if((response.data||[]).length<1000)break;if(!ensureContext())return;}
     if(!ensureContext())return;
     results=collected;
-    const ranking=window.CepiBlocks.ranking({tests:activeTests(),questions,results,students,academicYear:filters.academic_year,bimester:filters.bimester,stage:filters.stage,classId:filters.class_id||null,blockNumber:filters.block_number||null});
+    const ranking=window.CepiBlocks.ranking({tests:activeTests(),questions,results,versions:secondCallVersions,students,academicYear:filters.academic_year,bimester:filters.bimester,stage:filters.stage,classId:filters.class_id||null,blockNumber:filters.block_number||null});
     const format=value=>value===null?'—':`${value.toFixed(1).replace('.',',')}%`;
     const totalLabel=row=>row.covered===0?'Sem resultado':`${format(row.percent)}${row.complete?'':' (pendente)'}`;
     const table=`<table class="cepi-ranking-table"><thead><tr><th>Posição</th><th>Aluno</th><th>Turma</th><th>Provas</th>${ranking.subjects.map(subject=>`<th>${esc(subject)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ranking.rows.map(row=>`<tr><td>${row.rank||'—'}</td><td>${esc(row.student.full_name)}</td><td>${esc(labelClass(row.student.class_id))}</td><td>${row.covered}/${row.expected}</td>${ranking.subjects.map(subject=>`<td>${format(row.bySubject[subject]?.total?row.bySubject[subject].correct/row.bySubject[subject].total*100:null)}</td>`).join('')}<td><strong>${esc(totalLabel(row))}</strong></td></tr>`).join('')}</tbody></table>`;
@@ -1371,19 +1385,19 @@ document.addEventListener('DOMContentLoaded', () => {
     $('cepiImportCancel').onclick=()=>renderQuestions(test.id);
     form.onsubmit=async event=>{event.preventDefault();if(!ensureContext())return;const data=new FormData(form),q=available.find(item=>item.id===data.get('question_id')),number=Number(data.get('number'));if(!q){status.textContent='Selecione uma questão.';return;}if(!Number.isInteger(number)||number<1||number>test.question_count||occupied.has(number)){status.textContent='Escolha uma posição vazia dentro da quantidade prevista da prova.';return;}if(test.kind==='bloco'&&window.CepiBlocks.subjectCapacity(test,questions,q.subject)?.full){status.textContent=`A quantidade de questões de ${q.subject} já foi atingida.`;return;}if((test.kind==='bloco'||window.CepiBlocks.enemModel(test))&&window.CepiBlocks.subjectForNumber(test,number)!==q.subject){status.textContent='Escolha uma posição dentro da faixa reservada para esta disciplina.';return;}const button=form.querySelector('[type="submit"]');button.disabled=true;status.textContent='Adicionando questão…';const result=await db.from('cepi_test_questions').insert({school_id:schoolId,test_id:test.id,number,subject:q.subject,statement:q.statement,alternatives:q.alternatives,correct_answer:q.correct_answer,bank_question_id:q.id,created_by:userId});if(result.error){status.textContent=result.error.message||'Não foi possível adicionar a questão.';button.disabled=false;return;}await load().then(()=>renderQuestions(test.id)).catch(fail);};
   }
-  function answerSheetForm(id) {
+  function answerSheetForm(id,versionId=null) {
     if (!manager() || !ensureContext()) return;
     const test = tests.find(item=>item.id===id);
     if (!test || test.status==='draft') return;
     try { window.CepiAnswerSheets.prepare(test,questions); }
     catch(error) { message(error.message); return; }
-    const previous=proofPreviousView(id);
+    const previous=versionId?{label:'Versões da 2ª chamada',action:()=>renderSecondCallVersions(id)}:proofPreviousView(id);
     setWorkspaceBack(previous.label, previous.action);
     if (window.CepiBlocks.enemModel(test)) {
       const eligible=classes.filter(item=>test.class_ids?.includes(item.id));
       $('cepiWorkspaceContent').innerHTML=`<form class="cepi-workspace-form" id="cepiCardForm"><h4>Cartões-resposta · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Um cartão nominal por folha A4. É possível acrescentar cartões não nominais para alunos recém-chegados.</p><label>Turma<select name="class_id" required><option value="">Selecione a turma</option>${eligible.map(item=>`<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('')}</select></label><label>Quantos cartões não nominais<input type="number" name="unnamed_count" min="0" max="600" value="0" required></label><div class="actions"><button type="button" class="btn secondary" id="cepiCardCancel">Voltar</button><button type="submit" class="btn primary">Gerar cartões</button></div></form>`;
       $('cepiCardCancel').onclick=previous.action;
-      $('cepiCardForm').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,classId=form.elements.class_id.value,unnamedCount=Number(form.elements.unnamed_count.value);if(!test.class_ids?.includes(classId)||!Number.isInteger(unnamedCount)||unnamedCount<0||unnamedCount>600)return message('Selecione a turma e confira a quantidade de cartões.');printAnswerSheet(id,false,{classId,unnamedCount});};
+      $('cepiCardForm').onsubmit=event=>{event.preventDefault();const form=event.currentTarget,classId=form.elements.class_id.value,unnamedCount=Number(form.elements.unnamed_count.value);if(!test.class_ids?.includes(classId)||!Number.isInteger(unnamedCount)||unnamedCount<0||unnamedCount>600)return message('Selecione a turma e confira a quantidade de cartões.');printAnswerSheet(id,false,{classId,unnamedCount},versionId);};
       return;
     }
     if (test.kind==='bloco') {
@@ -1394,13 +1408,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const updateCount=()=>{const classId=form.elements.class_id.value;const named=students.filter(student=>student.class_id===classId&&student.enrollment_status==='active'&&student.full_name?.trim()).length;const unnamed=Math.max(0,Number(form.elements.unnamed_count.value)||0);const total=classId?named+unnamed:0;form.elements.quantity.value=total;form.elements.sheets.value=Math.ceil(total/4);};
       form.elements.class_id.onchange=updateCount;
       form.elements.unnamed_count.oninput=updateCount;
-      form.onsubmit=event=>{event.preventDefault();const classId=form.elements.class_id.value,unnamedCount=Number(form.elements.unnamed_count.value);if(!test.class_ids?.includes(classId)||!Number.isInteger(unnamedCount)||unnamedCount<0||unnamedCount>600){message('Selecione a turma e informe de 0 a 600 cartões não nominais.');return;}printAnswerSheet(id,false,{classId,unnamedCount});};
+      form.onsubmit=event=>{event.preventDefault();const classId=form.elements.class_id.value,unnamedCount=Number(form.elements.unnamed_count.value);if(!test.class_ids?.includes(classId)||!Number.isInteger(unnamedCount)||unnamedCount<0||unnamedCount>600){message('Selecione a turma e informe de 0 a 600 cartões não nominais.');return;}printAnswerSheet(id,false,{classId,unnamedCount},versionId);};
       return;
     }
     const count=students.filter(student=>student.enrollment_status==='active' && test.class_ids?.includes(student.class_id)).length;
     $('cepiWorkspaceContent').innerHTML=`<form class="cepi-workspace-form" id="cepiCardForm"><h4>Imprimir cartões-resposta · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Cada folha A4 terá até quatro cartões para recortar, com bolhas ampliadas e gabarito oculto. O aluno preenche o nome e as respostas.</p><p>${count} aluno(s) ativo(s) nas turmas desta prova.</p><label>Quantidade de cartões<input type="number" name="quantity" min="1" max="600" required value="${Math.max(1,count)}"></label><div class="actions"><button type="button" class="btn secondary" id="cepiCardCancel">Voltar</button><button type="submit" class="btn primary">Gerar para impressão</button></div></form>`;
     $('cepiCardCancel').onclick=previous.action;
-    $('cepiCardForm').onsubmit=event=>{event.preventDefault();const quantity=Number(event.currentTarget.elements.quantity.value);if(!Number.isInteger(quantity)||quantity<1||quantity>600){message('Informe entre 1 e 600 cartões.');return;}printAnswerSheet(id,false,quantity);};
+    $('cepiCardForm').onsubmit=event=>{event.preventDefault();const quantity=Number(event.currentTarget.elements.quantity.value);if(!Number.isInteger(quantity)||quantity<1||quantity>600){message('Informe entre 1 e 600 cartões.');return;}printAnswerSheet(id,false,quantity,versionId);};
   }
   async function lockQuestionEditingForPrint(test,popup) {
     if(test.status!=='ready'||test.print_opened_at)return true;
@@ -1415,7 +1429,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     } catch(error) {popup.close();fail(error);return false;}
   }
-  async function printAnswerSheet(id, official, quantity = 4) {
+  async function printAnswerSheet(id, official, quantity = 4, versionId=null) {
     if (!manager() || !ensureContext()) return;
     const requestedSchool=schoolId;
     const test = tests.find(item => item.id === id);
@@ -1444,7 +1458,13 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch(error) {popup.close();fail(error);return;}
     }
     let prepared;
-    try { prepared = window.CepiAnswerSheets.prepare(test,printQuestions); }
+    try {
+      const version=versionId?secondCallVersions.find(item=>item.id===versionId&&item.test_id===id):null;
+      if(versionId&&!version)throw new Error('Versão da segunda chamada não encontrada.');
+      const rows=version?rowsForSecondCallVersion(test,printQuestions.filter(item=>item.test_id===id),version):printQuestions;
+      const printTest=version?{...test,title:`${displayTitle(test.title)} · 2ª CHAMADA · VERSÃO ${version.version_number}`}:test;
+      prepared=window.CepiAnswerSheets.prepare(printTest,rows);
+    }
     catch(error) { popup.close();message(error.message); return; }
     if(isEnem&&!official){
       try{
@@ -1452,7 +1472,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if(roster.error)throw roster.error;
         const className=classes.find(item=>item.id===quantity.classId)?.name||'';
         const copies=[...(roster.data||[]).filter(item=>item.full_name?.trim()).map(item=>({name:item.full_name.trim(),className})),...Array.from({length:quantity.unnamedCount},()=>({unnamed:true,className}))];
-        const model=window.CepiBlocks.enemModel(test),exam={model,year:Number(test.academic_year),bimester:Number(test.bimester),count:Number(test.question_count),plan:window.CepiBlocks.enemPlan(model),scheduledOn:test.scheduled_on,phrase:test.transcription_phrase||examHeader?.subtitle};
+        const model=window.CepiBlocks.enemModel(test),exam={model,year:Number(test.academic_year),bimester:Number(test.bimester),count:Number(test.question_count),plan:window.CepiBlocks.enemPlan(model),scheduledOn:test.scheduled_on,phrase:test.transcription_phrase||examHeader?.subtitle,secondCallLabel:versionId?`2ª CHAMADA · VERSÃO ${secondCallVersions.find(item=>item.id===versionId)?.version_number||''}`:''};
         popup.document.write(window.CarometroEnemPrint.cardsHtml(exam,examHeader||{},copies));popup.document.close();popup.focus();return;
       }catch(error){popup.close();fail(error);return;}
     }
@@ -1460,7 +1480,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const html = official ? window.CepiAnswerSheets.officialHtml(prepared,examHeader?.school_name) : window.CepiAnswerSheets.studentHtml(prepared,examHeader?.school_name,studentCards||quantity,selectedClassName);
     popup.document.write(html); popup.document.close(); popup.focus();
   }
-  function addExamPreviewActions(popup,test,rows,secondCall) {
+  function addExamPreviewActions(popup,test,rows,secondCall,version=null) {
     const doc=popup.document;
     const bar=doc.querySelector('.print-actions, .toolbar') || (()=>{
       const element=doc.createElement('div');element.className='print-actions';
@@ -1469,16 +1489,16 @@ document.addEventListener('DOMContentLoaded', () => {
     })();
     if(secondCall){
       const covers=doc.querySelectorAll('.cover-eyebrow');
-      if(covers.length)covers.forEach(label=>{label.textContent+=' · 2ª CHAMADA';});
+      if(covers.length)covers.forEach(label=>{label.textContent+=` · 2ª CHAMADA${version?` · VERSÃO ${version.version_number}`:''}`;});
       else{
-        const heading=doc.createElement('h2');heading.textContent='2ª CHAMADA';
+        const heading=doc.createElement('h2');heading.textContent=`2ª CHAMADA${version?` · VERSÃO ${version.version_number}`:''}`;
         heading.style.cssText='text-align:center;font:700 12pt Arial;margin:3mm 0';
         const examTitle=doc.querySelector('h1');
         if(examTitle)examTitle.insertAdjacentElement('afterend',heading);
         else bar.insertAdjacentElement('afterend',heading);
       }
       const notice=doc.createElement('strong');
-      notice.textContent='2ª CHAMADA · Questões embaralhadas dentro de cada disciplina. Numeração preservada.';
+      notice.textContent=`2ª CHAMADA${version?` · VERSÃO ${version.version_number}`:''} · Questões embaralhadas dentro de cada disciplina. Numeração preservada.`;
       bar.prepend(notice);
       const correctionNote=doc.createElement('small');
       correctionNote.textContent='Use o gabarito desta versão para corrigir. A leitura automática dos cartões ainda usa o gabarito da prova original.';
@@ -1512,7 +1532,27 @@ document.addEventListener('DOMContentLoaded', () => {
       doc.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
     };bar.append(word);
   }
-  async function printTest(id,secondCall=false) {
+  function rowsForSecondCallVersion(test,source,version) {
+    const slots=[...source].sort((a,b)=>a.number-b.number);
+    const byId=new Map(slots.map(row=>[row.id,row]));
+    if(version?.test_id!==test.id||version?.school_id!==schoolId||version.question_order?.length!==slots.length||version.answer_key?.length!==slots.length)throw new Error('A versão da segunda chamada está incompleta. Atualize a lista.');
+    const rows=version.question_order.map((id,index)=>{
+      const row=byId.get(id);
+      if(!row||row.subject!==slots[index].subject||row.correct_answer!==version.answer_key[index])throw new Error('As questões desta versão não correspondem ao gabarito salvo. Não imprima esta prova.');
+      return {...row,number:index+1};
+    });
+    if(new Set(rows.map(row=>row.id)).size!==slots.length)throw new Error('Há questões repetidas na versão salva.');
+    return rows;
+  }
+  function renderSecondCallVersions(testId) {
+    const test=activeTests().find(item=>item.id===testId);
+    if(!manager()&&!assignedToTest(test))return renderTests();
+    const versions=secondCallVersions.filter(item=>item.test_id===testId).sort((a,b)=>b.version_number-a.version_number);
+    setWorkspaceBack('Provas',renderTests);
+    $('cepiWorkspaceContent').innerHTML=`<div class="cepi-workspace-toolbar">${manager()?actionButton('Criar nova 2ª chamada','second-call',testId):''}</div><h4>Segundas chamadas · ${esc(displayTitle(test.title))}</h4><p class="cepi-workspace-hint">Cada versão tem sua própria ordem e seu próprio gabarito. Use os cartões e o QR Code da mesma versão entregue aos alunos.</p><div class="cepi-workspace-list">${versions.map(version=>`<article class="cepi-workspace-item"><h4>2ª chamada · versão ${version.version_number}</h4><p>Criada em ${esc(new Date(version.created_at).toLocaleString('pt-BR'))}</p><div class="cepi-workspace-actions">${manager()?actionButton('Imprimir prova','version-print',version.id)+actionButton('Cartões-resposta','version-cards',version.id)+actionButton('Gabarito oficial','version-key',version.id):''}${assignedToTest(test)?actionButton('Corrigir pelo celular · QR Code','version-correct',version.id):''}</div></article>`).join('')||'<p>Nenhuma versão criada.</p>'}</div>`;
+    bindActions({'second-call':()=>printTest(testId,true),'version-print':id=>printTest(testId,true,id),'version-cards':id=>answerSheetForm(testId,id),'version-key':id=>printAnswerSheet(testId,true,4,id),'version-correct':id=>correctionForm(testId,id)});
+  }
+  async function printTest(id,secondCall=false,versionId=null) {
     if (!manager() || !ensureContext()) return;
     const test = tests.find(item=>item.id===id); if (!test || test.deleted_at || test.status==='draft') return;
     if(questions.filter(q=>q.test_id===id).length!==test.question_count){message('Complete a quantidade prevista de questões antes de imprimir.');return;}
@@ -1532,15 +1572,27 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch(error) {popup.close();fail(error);return;}
     }
     if (rows.length !== test.question_count) {popup.close();message('Complete a quantidade prevista de questões antes de imprimir.'); return; }
-    if(secondCall){
+    let secondCallVersion=versionId?secondCallVersions.find(item=>item.id===versionId&&item.test_id===id):null;
+    if(versionId&&!secondCallVersion){popup.close();message('Versão da segunda chamada não encontrada. Atualize a lista.');return;}
+    if(secondCall&&!secondCallVersion){
       const lastOrders=printTest.lastSecondCallOrders ||= new Map();
-      const previous=lastOrders.get(id);
-      const order=items=>items.map(q=>`${q.id}:${q.number}`).join('|');
+      const previous=lastOrders.get(id)||secondCallVersions.find(item=>item.test_id===id)?.question_order?.join('|');
+      const order=items=>items.map(q=>q.id).join('|');
       let shuffled=window.CepiBlocks.secondCall(rows,Math.random);
       for(let attempt=0;previous&&order(shuffled)===previous&&attempt<8;attempt++)shuffled=window.CepiBlocks.secondCall(rows,Math.random);
       if(previous&&order(shuffled)===previous)shuffled=window.CepiBlocks.secondCall(shuffled,()=>0.999);
-      rows=shuffled;
-      lastOrders.set(id,order(rows));
+      try {
+        const created=await db.rpc('create_cepi_second_call_version',{p_school_id:schoolId,p_test_id:id,p_question_order:shuffled.map(row=>row.id)});
+        if(created.error)throw created.error;
+        secondCallVersion=Array.isArray(created.data)?created.data[0]:created.data;
+        if(!secondCallVersion?.id)throw new Error('A versão não foi salva.');
+        secondCallVersions.unshift(secondCallVersion);
+        rows=rowsForSecondCallVersion(test,rows,secondCallVersion);
+        lastOrders.set(id,order(rows));
+        renderSecondCallVersions(id);
+      }catch(error){popup.close();fail(error);return;}
+    }else if(secondCallVersion){
+      try {rows=rowsForSecondCallVersion(test,rows,secondCallVersion);}catch(error){popup.close();message(error.message);return;}
     }
     const enemModel=window.CepiBlocks.enemModel(test);
     if(enemModel){
@@ -1549,10 +1601,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if(roster.error)throw roster.error;
         if(!ensureContext()||schoolId!==test.school_id)throw new Error('A escola ativa mudou. Abra Meu CEPI novamente.');
         const copies=(roster.data||[]).filter(item=>item.full_name?.trim()).map(item=>({name:item.full_name.trim(),className:classes.find(cls=>cls.id===item.class_id)?.name||''}));
-        const exam={model:enemModel,year:Number(test.academic_year),bimester:Number(test.bimester),count:Number(test.question_count),plan:window.CepiBlocks.enemPlan(enemModel),scheduledOn:test.scheduled_on,phrase:test.transcription_phrase||examHeader?.subtitle};
+        const exam={model:enemModel,year:Number(test.academic_year),bimester:Number(test.bimester),count:Number(test.question_count),plan:window.CepiBlocks.enemPlan(enemModel),scheduledOn:test.scheduled_on,phrase:test.transcription_phrase||examHeader?.subtitle,secondCallLabel:secondCallVersion?`2ª CHAMADA · VERSÃO ${secondCallVersion.version_number}`:''};
         const questionHtml=rows.map((q,index)=>`<div class="question"><strong>QUESTÃO ${q.number} · ${esc(q.subject)}</strong>${rich().render(q.statement,schoolId)}${!String(q.statement).startsWith(rich().marker)?Object.entries(q.alternatives||{}).filter(([,value])=>value).map(([letter,value])=>`<p>${esc(letter)}) ${esc(value)}</p>`).join(''):''}</div>`).join('');
         popup.document.write(window.CarometroEnemPrint.documentHtml(exam,examHeader,copies,questionHtml));popup.document.close();popup.focus();
-        addExamPreviewActions(popup,test,rows,secondCall);
+        addExamPreviewActions(popup,test,rows,secondCall,secondCallVersion);
         await rich().hydrate(popup.document,db,schoolId);
         await Promise.all([...popup.document.images].map(img=>img.decode?.().catch(()=>{})||Promise.resolve()));
         if(!popup.closed&&!secondCall)popup.print();return;
@@ -1567,7 +1619,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let html = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${esc(displayTitle(test.title))}</title><style>body{font:12pt Arial;margin:18mm;color:#111}.print-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:-8mm 0 12mm;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#f5f7ff;font:14px Arial}.print-actions button{padding:9px 15px;border:0;border-radius:7px;background:#5149dc;color:#fff;font-weight:700;cursor:pointer}.brand-row{display:grid;grid-template-columns:1fr 1fr;align-items:start;min-height:26mm}.logo{display:block;object-fit:contain}.logo-school{width:26mm;height:26mm;justify-self:start}.logo-state{width:55mm;height:26mm;justify-self:end}.state-fallback{display:grid;gap:3px;align-self:center;justify-self:end;text-align:right;font-size:10pt}.school-name{text-align:center;margin:5mm 0 4mm;font-size:12pt}h1{font-size:12pt;font-weight:400;text-align:center;margin:0 0 3mm}.meta{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(0,1fr);gap:8px;margin:22px 0;border-bottom:1px solid #333;padding-bottom:10px}.meta.has-date{grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto}.meta-field.date-fixed::after{display:none}.meta-field{display:flex;gap:4px;white-space:nowrap}.meta-field::after{content:"";border-bottom:1px solid #111;flex:1;min-width:12px;margin-bottom:2px}.exam-instructions{margin:12px 0 20px;line-height:1.4}.questions{column-count:2;column-gap:8mm;column-fill:balance;font-size:11pt;line-height:1.35}.question{break-inside:auto;page-break-inside:auto;margin:0 0 6mm;overflow-wrap:anywhere}.question-number{display:block;margin-bottom:7px;break-after:avoid}.question-subject{font-weight:700;margin:20px 0 8px;break-after:avoid}.question .cepi-rich-plain{white-space:pre-wrap}.question .cepi-rich-content img{max-width:100%;max-height:100mm;display:block;margin:8px auto}.question table{border-collapse:collapse;max-width:100%;table-layout:fixed}.question td,.question th{border:1px solid #555;padding:5px}.answer{margin:8px 0}@page{margin:18mm}@media print{body{margin:0}.print-actions{display:none}}</style><div class="print-actions"><strong>Prévia da prova do aluno</strong><button id="cepiPrintNow" type="button">Imprimir / salvar PDF</button></div><header class="brand-row">${logo(examHeader.school_logo_data,'logo-school','Logo da escola')}${stateMark}</header><div class="school-name">${esc(examHeader.school_name)}${headerExtra?`<div>${esc(headerExtra)}</div>`:''}</div><h1>${esc(displayTitle(test.title))}</h1><div class="meta${applicationDate?' has-date':''}"><span class="meta-field">Nome:</span><span class="meta-field">Turma:</span>${applicationDate?`<span class="meta-field date-fixed">Data: ${esc(applicationDate)}</span>`:''}</div><p class="exam-instructions">${esc(examInstructions)}</p><main class="questions">${rows.map((q,index)=>`<div class="question">${multipleSubjects && (index===0 || q.subject!==rows[index-1].subject)?`<div class="question-subject">${esc(q.subject)}</div>`:''}<strong class="question-number">QUESTÃO ${q.number}</strong>${rich().render(q.statement,schoolId)}${Object.entries(q.alternatives||{}).filter(([,v])=>v).map(([letter,value])=>`<div class="answer">${letter}) ${esc(value)}</div>`).join('')}</div>`).join('')}</main></html>`;
     popup.document.write(html); popup.document.close();
     popup.document.getElementById('cepiPrintNow').onclick=()=>popup.print();
-    addExamPreviewActions(popup,test,rows,secondCall);
+    addExamPreviewActions(popup,test,rows,secondCall,secondCallVersion);
     popup.focus();
     try {
       await rich().hydrate(popup.document,db,schoolId);

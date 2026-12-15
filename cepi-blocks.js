@@ -183,19 +183,19 @@
     return result;
   }
 
-  function summarize(test, questions, answers) {
+  function summarize(test, questions, answers, answerKey=null) {
     const rows = questions.filter(q => q.test_id === test.id).sort((a,b) => a.number - b.number);
-    if (rows.length !== test.question_count || !Array.isArray(answers) || answers.length !== rows.length || rows.some((q,i) => q.number !== i + 1)) return null;
+    if (rows.length !== test.question_count || !Array.isArray(answers) || answers.length !== rows.length || rows.some((q,i) => q.number !== i + 1) || (answerKey && (!Array.isArray(answerKey)||answerKey.length!==rows.length))) return null;
     const bySubject = {};
     for (const q of rows) {
       const bucket = bySubject[q.subject] ||= {correct:0,total:0};
       bucket.total++;
-      if (String(answers[q.number - 1] || '').toUpperCase() === q.correct_answer) bucket.correct++;
+      if (String(answers[q.number - 1] || '').toUpperCase() === (answerKey?answerKey[q.number-1]:q.correct_answer)) bucket.correct++;
     }
     return {correct:Object.values(bySubject).reduce((n,s) => n + s.correct,0),total:rows.length,bySubject};
   }
 
-  function ranking({tests,questions,results,students,academicYear,bimester,stage,classId,blockNumber}) {
+  function ranking({tests,questions,results,students,versions=[],academicYear,bimester,stage,classId,blockNumber}) {
     const relevant = tests.filter(t => t.kind === 'bloco' && ['ready','applied'].includes(t.status) && t.academic_year === Number(academicYear) && t.bimester === Number(bimester) && t.stage === stage && (!blockNumber || t.block_number === Number(blockNumber)) && (!classId || t.class_ids?.includes(classId)));
     const subjects = [...new Set(relevant.flatMap(t => (t.subject_plan || []).map(item => item.subject)))];
     const rows = students.filter(s => s.enrollment_status === 'active' && (!classId || s.class_id === classId) && relevant.some(t => t.class_ids?.includes(s.class_id))).map(student => {
@@ -204,7 +204,9 @@
       const bySubject={};
       for (const test of assigned) {
         const attempts=results.filter(r => r.test_id === test.id && r.student_id === student.id && r.reviewed_at).sort((a,b) => b.call_number-a.call_number || String(b.reviewed_at).localeCompare(String(a.reviewed_at)));
-        const score=attempts.length ? summarize(test,questions,attempts[0].answers) : null;
+        const result=attempts[0];
+        const version=result?.second_call_version_id ? versions.find(item=>item.id===result.second_call_version_id&&item.test_id===test.id) : null;
+        const score=result && (!result.second_call_version_id || version) ? summarize(test,questions,result.answers,version?.answer_key) : null;
         if (!score) continue;
         covered++;correct+=score.correct;total+=score.total;
         for (const [subject,item] of Object.entries(score.bySubject)) {

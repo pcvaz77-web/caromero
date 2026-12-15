@@ -17,8 +17,11 @@
     return;
   }
   const routePageType = window.AssistenteSiapCore?.pageType(location.pathname, document) || "unsupported";
-  const initialPageType = routePageType === "coordinator-home" && !document.querySelector('a[href*="PlanejamentoProfessorEscolaListagem.aspx"]')
-    ? "unsupported" : routePageType;
+  const creSession = /\bCRE\s*[-–]\s*[A-ZÁÉÍÓÚÂÊÔÃÕÇ]/i.test((document.body?.innerText || "").slice(0, 600));
+  const crePage = creSession && routePageType === "coordinator-home" ? "cre-home" :
+    creSession && routePageType === "coordinator-pei-report" ? "cre-pei-report" : routePageType;
+  const initialPageType = crePage === "coordinator-home" && !document.querySelector('a[href*="PlanejamentoProfessorEscolaListagem.aspx"], a[href*="DiarioEscolarAcompanhamentoListagem.aspx"]')
+    ? "unsupported" : crePage;
   if (initialPageType === "unsupported") {
     installNavigationBridge();
     return;
@@ -122,7 +125,13 @@
     model.announcementDismissedAt = stored.announcementDismissedAt || null;
     // Uma nova aba inicia com o atalho no canto; postbacks nesta aba preservam a escolha visual.
     const openInThisTab = sessionStorage.getItem("assistenteSiapPanelOpenThisTab") === "true";
-    createShell(stored.panelOpen === true && openInThisTab, false, stored);
+    const coordinatorPage = initialPageType.startsWith("coordinator-") || initialPageType.startsWith("cre-");
+    const firstCoordinatorVisit = coordinatorPage && sessionStorage.getItem("assistenteSiapCoordinatorOpenedThisTab") !== "true";
+    if (firstCoordinatorVisit) {
+      sessionStorage.setItem("assistenteSiapCoordinatorOpenedThisTab", "true");
+      sessionStorage.setItem("assistenteSiapPanelOpenThisTab", "true");
+    }
+    createShell(firstCoordinatorVisit || (coordinatorPage ? openInThisTab : stored.panelOpen === true && openInThisTab), false, stored);
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local' || !changes.announcementDismissedAt) return;
       model.announcementDismissedAt = changes.announcementDismissedAt.newValue || null;
@@ -140,6 +149,11 @@
     window.addEventListener('focus', () => { if (!document.hidden) refreshAnnouncement(); });
     window.addEventListener('focus', () => { if (!document.hidden) refreshHeaderCampaign(); });
     if (initialPageType === 'exam') window.addEventListener('focus', () => { if (!document.hidden) refreshLicenseStatus(); });
+    if (initialPageType === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)) {
+      const checkOnReturn = () => { if (!document.hidden && model.sessionRequired) refreshLicenseStatus(); };
+      window.addEventListener('focus', checkOnReturn);
+      document.addEventListener('visibilitychange', checkOnReturn);
+    }
     if (initialPageType === "exam" && stored.panelOpen === undefined) setOpen(true, false);
     analyze();
     observeSiapUpdates();
@@ -168,11 +182,12 @@
       if (result?.license) {
         model.license = result.license;
         if ('accountEmail' in result.license) model.accountEmail = result.license.accountEmail;
-        if (model.license.active !== true && !finishingAuthorizedFreeWork()) lockAssistantAfterExpiry();
+        if (model.license.active !== true && !finishingAuthorizedFreeWork()) { window.SiapCrePeiPanel?.resetAccount?.(); lockAssistantAfterExpiry(); }
         render();
       }
-      else if (model.sessionRequired) { model.accountEmail = null; render(); }
-    } catch { /* A sessão do Assistente é verificada novamente ao usar a IA. */ }
+      else if (model.sessionRequired) { model.accountEmail = null; model.license = null; window.SiapCrePeiPanel?.resetAccount?.(); render(); }
+      return result;
+    } catch { return null; }
   }
 
   async function refreshActivitySiteStatus() {
@@ -301,22 +316,32 @@
     promo.append(buttons);
   }
 
+  function salesActions() {
+    const plansUrl = new URL('https://sistemacarometro.com.br/assistente-siap#planos');
+    const whatsappUrl = new URL('https://wa.me/5561998971069');
+    whatsappUrl.searchParams.set('text', 'Olá! Quero contratar o Assistente SIAP diretamente com o proprietário.');
+    return `<div class="cm-sales-actions"><a class="cm-btn cm-sales-plans-link" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">VER PLANOS</a><a class="cm-btn cm-sales-owner-link" href="${whatsappUrl.href}" target="_blank" rel="noopener noreferrer" aria-label="Fale conosco pelo WhatsApp para comprar diretamente com o dono">COMPRE DIRETO COM O DONO</a></div>`;
+  }
+
+  function freeTeacherUsesExhausted(license) {
+    const uses = license?.freeUses;
+    return license?.mode === "external" && license.status === "free" && uses &&
+      ["planning", "content", "attendance", "pei"].every((key) => uses[key] != null && Number(uses[key]) <= 0);
+  }
+
   function licenseCard() {
     const license = model.license;
     if (!license) return "";
     const days = Math.max(0, Number(license.daysRemaining || 0));
-    const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap.html");
-    plansUrl.hash = `planos?email=${encodeURIComponent(model.accountEmail || "")}`;
-    const salesButton = `<div class="cm-actions"><a class="cm-btn cm-primary cm-full" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">Ver planos</a></div>`;
+    const salesButton = salesActions();
     if (license.status === "grant_ended" || license.status === "expired") return `<section class="cm-card cm-license cm-license-expired"><h3>Licença expirada</h3><p>Sua licença expirou. Clique para continuar usando o Assistente SIAP.</p>${salesButton}</section>`;
     if (license.mode === "external") {
       const uses = license.freeUses || {};
       const rows = [["Planejamento", "planning"], ["Conteúdo", "content"], ["Frequência", "attendance"], ["PEI", "pei"]]
         .map(([label, key]) => `<div class="cm-item"><span><strong>${label}</strong><small>${Math.max(0, Number(uses[key] || 0))} uso(s) restante(s)</small></span></div>`).join("");
-      const available = Object.values(uses).some((value) => Number(value) > 0);
-      const runningLow = Object.values(uses).some((value) => Number(value) === 1);
+      const available = ["planning", "content", "attendance", "pei"].some((key) => Number(uses[key] || 0) > 0);
       const finishing = !available && finishingAuthorizedFreeWork();
-      return `<section class="cm-card cm-license ${available || finishing ? "cm-license-warning" : "cm-license-expired"}"><h3>${finishing ? "Último uso gratuito em andamento" : available ? "Licença de teste" : "Licença expirada"}</h3>${available ? `<p>2 usos de cada recurso para experimentar.</p><div class="cm-list">${rows}</div>${runningLow ? `<p>Seu teste está chegando ao fim. Escolha um plano para continuar usando.</p>${salesButton}` : ""}` : finishing ? `<p>Esta tarefa já foi autorizada e pode ser concluída. Novos usos exigem um plano.</p>` : `<p>Seus usos gratuitos terminaram. Clique para continuar usando.</p>${salesButton}`}</section>`;
+      return `<section class="cm-card cm-license ${available || finishing ? "cm-license-warning" : "cm-license-expired"}"><h3>${finishing ? "Último uso gratuito em andamento" : available ? "Licença de teste" : freeTeacherUsesExhausted(license) ? "Teste grátis encerrado" : "Licença expirada"}</h3>${available ? `<p>2 usos de cada recurso para experimentar.</p><div class="cm-list">${rows}</div>${salesButton}` : finishing ? `<p>Esta tarefa já foi autorizada e pode ser concluída. Novos usos exigem um plano.</p>${salesButton}` : freeTeacherUsesExhausted(license) ? `<p class="cm-coord-paid-only" role="alert">SEU TESTE GRÁTIS TERMINOU. OS 2 USOS DE CADA RECURSO FORAM UTILIZADOS.</p>${salesButton}` : `<p>Seus usos gratuitos terminaram. Clique para continuar usando.</p>${salesButton}`}</section>`;
     }
     if (license.mode === "carometro" && license.active === true) return `<section class="cm-card cm-license ${days > 0 && days <= 3 ? "cm-license-warning" : ""}"><h3>Acesso concedido pelo Carômetro</h3><span class="cm-badge cm-green">${license.permanent === true || license.daysRemaining == null ? "Concessão permanente" : `${days} dia(s) restante(s)`}</span>${days > 0 && days <= 3 && license.permanent !== true ? `<p>Sua concessão termina em breve. Peça a renovação ao responsável ou escolha um plano individual.</p>${salesButton}` : ""}</section>`;
     if (license.mode === "subscription" && license.active === true) return `<section class="cm-card cm-license ${days > 0 && days <= 3 ? "cm-license-warning" : ""}"><h3>Licença ativa</h3><span class="cm-badge cm-green">${days} dia(s) restante(s)</span>${days > 0 && days <= 3 ? `<p>Sua licença vence em breve. Confira a renovação para continuar usando.</p>${salesButton}` : ""}</section>`;
@@ -326,6 +351,8 @@
   function licenseHeaderLabel() {
     const license = model.license;
     if (!license || model.sessionRequired || model.page === "exam") return "";
+    if (model.page.startsWith('cre-') && license.mode === "external" && license.status === "free")
+      return Number(license.creFreeUses?.pei ?? 0) > 0 ? "Teste grátis" : "Teste grátis esgotado";
     if (license.mode === "external" && license.status === "free" && license.active === false) return finishingAuthorizedFreeWork() ? "Teste grátis · último uso em andamento" : "Teste grátis esgotado";
     if (license.status === "grant_ended" || license.status === "expired" || license.active === false) return "Acesso expirado";
     if (license.mode === "carometro") {
@@ -345,6 +372,7 @@
 
   function finishingAuthorizedFreeWork() {
     if (model.license?.mode !== "external" || model.license?.status !== "free") return false;
+    if (model.page.startsWith('cre-') && window.SiapCrePeiPanel?.hasResults?.()) return true;
     if (consumingFeature) return true;
     if (model.page === "content") return getContentBatch()?.authorized === true;
     if (model.page === "attendance") return getAttendanceBatch()?.authorized === true;
@@ -492,7 +520,7 @@
   }
 
   function analyze() {
-    model.page = Core.pageType(location.pathname, document);
+    model.page = initialPageType.startsWith('cre-') ? initialPageType : Core.pageType(location.pathname, document);
     model.context = readContext();
     if (model.page === "planning-overview") capturePlanningOverviewSlots();
     model.days = model.page === "planning-calendar"
@@ -617,6 +645,56 @@
     }));
   }
 
+  function renderEmailCode(kind) {
+    window.SiapEmailCodeUi.mount(panel.querySelector('.cm-body'), {
+      kind,
+      extraHtml: kind === 'assistant' ? salesActions() : '',
+      onSuccess(result) {
+        model.license = result.license;
+        model.accountEmail = result.license.accountEmail;
+        model.sessionRequired = false;
+        render();
+        refreshActivitySiteStatus();
+      }
+    });
+  }
+
+  function renderEmailSignIn(examPage = false) {
+    if (examPage) { renderEmailCode('exam'); return; }
+    const carometroLink = examPage ? `<div class="cm-exam-carometro-access"><p>Para usar a correção gratuita com sua conta do Carômetro, conecte esta extensão no mesmo navegador.</p><a class="cm-btn cm-primary cm-full cm-exam-connect-open" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro para conectar</a><p class="cm-exam-connect-guide">Entre na sua conta. Na tela inicial, abra <strong>Correção de Provas</strong> e clique em <strong>Conectar esta extensão</strong>. Só abrir o site não conclui a conexão.</p><p class="cm-exam-connect-return">DEPOIS, VOLTE A ESTA TELA. O ASSISTENTE VERIFICA A CONEXÃO AUTOMATICAMENTE. SE PRECISAR, CLIQUE ABAIXO OU ATUALIZE A PÁGINA.</p><button class="cm-btn cm-exam-connect-check" type="button" data-exam-check-connection ${examConnectionChecking ? 'disabled' : ''}>${examConnectionChecking ? 'Verificando conexão…' : 'Já conectei · verificar acesso'}</button>${examConnectionNotice ? `<p class="cm-exam-connect-status" role="status">${examConnectionNotice}</p>` : ''}</div>` : '';
+    panel.querySelector('.cm-body').innerHTML = `${examPage ? '' : announcementCard()}<section class="cm-card ${examPage ? 'cm-exam-connection-card' : ''}"><h3>${examPage ? 'Correção de provas' : 'Entrar no Assistente'}</h3>${examPage ? '<p>Se você já tem acesso individual ao Assistente SIAP, pode entrar com seu e-mail. Para a correção gratuita do Carômetro, use a conexão abaixo.</p>' : ''}<form class="cm-login-form"><label>E-mail<input class="cm-login-email cm-input" type="email" autocomplete="email" required></label><button class="cm-btn cm-primary cm-full" type="submit">Entrar</button><p class="cm-login-message" role="status"></p></form>${carometroLink}${salesActions()}</section>`;
+    if (examPage) panel.querySelector('[data-exam-check-connection]')?.addEventListener('click', verifyExamConnection);
+    const loginEmailInput = panel.querySelector('.cm-login-email');
+    loginEmailInput.oninvalid = () => loginEmailInput.setCustomValidity(loginEmailInput.validity.valueMissing ? 'Informe seu e-mail.' : 'E-mail inválido. Confira o endereço digitado.');
+    loginEmailInput.oninput = () => loginEmailInput.setCustomValidity('');
+    panel.querySelector('.cm-login-form').onsubmit = async event => {
+      event.preventDefault();
+      const form = event.currentTarget, button = form.querySelector('button'), status = form.querySelector('.cm-login-message');
+      button.disabled = true; status.className = 'cm-login-message'; status.textContent = 'Verificando acesso…';
+      const result = await chrome.runtime.sendMessage({type:'ASSISTENTE_SIAP_EMAIL_SIGN_IN',email:loginEmailInput.value.trim()}).catch(() => null);
+      if (result?.ok) { model.license = result.license; model.accountEmail = result.license.accountEmail; model.sessionRequired = false; render(); refreshActivitySiteStatus(); return; }
+      button.disabled = false;
+      if (result?.code === 'no_active_access') {
+        status.className = 'cm-login-message cm-login-message-denied';
+        status.innerHTML = '<span class="cm-login-denied">VOCÊ NÃO TEM PERMISSÃO PARA ENTRAR.</span><span class="cm-login-plans-prompt">CONHEÇA OS PLANOS ABAIXO.</span>';
+        return;
+      }
+      const messages = {invalid_email:'E-mail inválido. Confira o endereço digitado.',forbidden_origin:'Esta instalação do Assistente não está autorizada.',account_check_failed:'Não foi possível consultar seu acesso agora. Tente novamente.',device_session_create_failed:'Não foi possível concluir sua entrada. Tente novamente.'};
+      status.textContent = messages[result?.code] || 'Não foi possível verificar o acesso. Tente novamente.';
+    };
+  }
+
+
+  function headerText(coordinatorPage) {
+    const title = 'Assistente SIAP';
+    if (model.sessionRequired) return { title, subtitle: model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)
+      ? 'Correção de redação · código por e-mail' : model.page === 'exam' && !window.CepiSiapPanel?.supports(document)
+      ? 'Correção de provas · código por e-mail' : 'Entre com seu e-mail para começar' };
+    const pageNames = { exam: 'Correção de Provas', diary: 'Diário do Professor', content: 'Conteúdo', attendance: 'Frequência', grades: 'Notas', remote: 'Acesso Remoto', 'planning-list': 'Planejamentos', 'planning-calendar': 'Calendário de planejamento', 'planning-lesson': 'Planejamento da aula', 'planning-overview': 'Planejamento rápido', 'pei-list': 'PEI · Etapa 2', 'pei-edit': 'PEI · Edição', unsupported: 'Página não reconhecida' };
+    const subtitle = model.page.startsWith('cre-') ? 'Auditoria de PEI - CRE' : coordinatorPage ? `Coordenação · ${window.SiapCoordinatorDom.PAGES[model.page]}` : model.page === 'exam' ? 'Correção de Provas' : model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname) ? 'Correção de Redação' : `Professor · ${pageNames[model.page]}`;
+    return { title, subtitle };
+  }
+
   function render() {
     if (!panel) return;
     const previousMultiCount = panel.querySelector("#cm-multi-count")?.value;
@@ -628,13 +706,14 @@
     const future = model.days.filter((day) => day.state === "pending" && !day.eligible);
     const saved = model.days.filter((day) => day.state === "saved");
     const supported = ["diary", "content", "attendance", "planning-list", "planning-calendar", "planning-lesson", "planning-overview", "pei-list", "pei-edit"].includes(model.page);
-    const pageNames = { exam: "Correção de Provas", diary: "Diário do Professor", content: "Conteúdo", attendance: "Frequência", grades: "Notas", remote: "Acesso Remoto", "planning-list": "Planejamentos", "planning-calendar": "Calendário de planejamento", "planning-lesson": "Planejamento da aula", "planning-overview": "Planejamento rápido", "pei-list": "PEI · Etapa 2", "pei-edit": "PEI · Edição", unsupported: "Página não reconhecida" };
-    const coordinatorPage = !!window.SiapCoordinatorDom?.PAGES[model.page];
-    panel.setAttribute("aria-label", coordinatorPage ? "Assistente SIAP da Coordenação" : "Assistente SIAP do Professor");
+    const coordinatorPage = !!window.SiapCoordinatorDom?.PAGES[model.page] || model.page.startsWith('cre-');
+    const coordinatorExpired = coordinatorPage && ["grant_ended", "expired"].includes(model.license?.status);
+    const teacherFreeExhausted = !coordinatorPage && freeTeacherUsesExhausted(model.license);
+    panel.setAttribute("aria-label", model.sessionRequired ? "Assistente SIAP" : model.page.startsWith('cre-') ? "Assistente SIAP - Auditoria de PEI - CRE" : coordinatorPage ? "Assistente SIAP da Coordenação" : "Assistente SIAP do Professor");
 
     if (!panel.querySelector(".cm-body")) {
       panel.innerHTML = `<header class="cm-head">
-        <div class="cm-logo"><img src="${chrome.runtime.getURL("src/carometro-icon.svg")}" alt=""></div><div class="cm-title"><small>v${EXTENSION_VERSION}</small><h2>Assistente SIAP</h2><p></p><span class="cm-access-summary" hidden></span><span class="cm-account-identity" hidden></span></div><div class="cm-bf-promo" hidden></div>
+        <div class="cm-logo"><img src="${chrome.runtime.getURL("icons/carometro-icon-192.png")}" alt=""></div><div class="cm-title"><small>v${EXTENSION_VERSION}</small><h2>Assistente SIAP</h2><p></p><span class="cm-access-summary" hidden></span><span class="cm-account-identity" hidden></span></div><div class="cm-bf-promo" hidden></div>
         <div class="cm-window-actions"><button class="cm-account-toggle" type="button">Entrar</button><button class="cm-minimize" data-action="minimize" aria-label="Minimizar" title="Minimizar">−</button></div>
         <a class="cm-activity-link" href="https://atividades.sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer" aria-label="Atividades para professores (abre em nova guia)" title="Atividades para professores" hidden>Atividades ↗</a>
         <div class="cm-operation-status" role="status" aria-live="polite" hidden><span class="cm-operation-text"></span><div class="cm-operation-actions" hidden><button type="button" data-action="planning-pause">Pausar</button><button type="button" data-action="planning-stop">Parar</button></div></div>
@@ -646,10 +725,11 @@
     }
     applyAnnouncementTheme();
     applyHeaderCampaign();
+    const header = headerText(coordinatorPage);
     const productTitle = panel.querySelector('.cm-title h2');
-    if (productTitle) productTitle.textContent = model.page === 'exam' || (model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)) ? 'Carômetro' : 'Assistente SIAP';
+    if (productTitle) productTitle.textContent = header.title;
     const pageLabel = panel.querySelector(".cm-title p");
-    if (pageLabel) pageLabel.textContent = coordinatorPage ? `Coordenação · ${window.SiapCoordinatorDom.PAGES[model.page]}` : model.page === "exam" ? "Correção de Provas" : model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname) ? 'Correção de Redação' : `Professor · ${pageNames[model.page]}`;
+    if (pageLabel) pageLabel.textContent = header.subtitle;
     const accessSummary = panel.querySelector('.cm-access-summary');
     if (accessSummary) {
       accessSummary.textContent = licenseHeaderLabel();
@@ -675,9 +755,11 @@
           if (model.busy || window.SiapExamPanel?.isBusy?.() || window.SiapEssayPanel?.isBusy?.()) { accountToggle.title='Aguarde a operação terminar para sair.'; return; }
           window.SiapExamPanel?.resetAccount?.();
           window.SiapEssayPanel?.resetAccount?.();
+          window.SiapEmailCodeUi?.reset?.();
           accountToggle.disabled = true;
           const result = await chrome.runtime.sendMessage({type:'ASSISTENTE_SIAP_SIGN_OUT'}).catch(() => null);
           if (!result?.ok) { accountToggle.disabled = false; return; }
+          window.SiapCrePeiPanel?.resetAccount?.();
           model.accountEmail = null; model.license = null; model.sessionRequired = true; model.activitySiteEnabled = false;
           lockAssistantAfterExpiry(); render();
         } else { model.sessionRequired = true; render(); }
@@ -691,8 +773,7 @@
     if (model.page === 'exam') {
       const body = panel.querySelector('.cm-body');
       if (model.sessionRequired) {
-        const storeUrl = 'https://chromewebstore.google.com/detail/fgpjjlikinpcjpmmjehbgbfonnbfibnc';
-        body.innerHTML = `<section class="cm-card"><h3>Correção de Provas do Carômetro</h3><p>Use sua conta do Carômetro para conectar esta extensão. A correção é gratuita e independente da licença do Assistente SIAP.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a><a class="cm-btn cm-full" href="${storeUrl}" target="_blank" rel="noopener noreferrer">Instalar ou atualizar a extensão</a></section>`;
+        renderEmailSignIn(true);
       } else {
         window.SiapExamPanel?.mount(body);
       }
@@ -702,7 +783,7 @@
     if (model.page === 'grades' && window.SiapEssayDom?.supports(document, location.pathname)) {
       const body = panel.querySelector('.cm-body');
       if (model.sessionRequired) {
-        body.innerHTML = '<section class="cm-card"><h3>Correção de redação</h3><p>Conecte esta extensão à sua conta do Carômetro para gerar o QR Code da turma.</p><a class="cm-btn cm-primary cm-full" href="https://sistemacarometro.com.br/" target="_blank" rel="noopener noreferrer">Abrir o Carômetro e conectar</a></section>';
+        renderEmailCode('essay');
       } else {
         window.SiapEssayPanel?.mount(body);
       }
@@ -710,36 +791,29 @@
       return;
     }
     if (model.sessionRequired) {
-      const plansUrl = new URL("https://sistemacarometro.com.br/assistente-siap.html");
-      plansUrl.hash = `planos?email=${encodeURIComponent(model.accountEmail || "")}`;
-      panel.querySelector('.cm-body').innerHTML = `${announcementCard()}<section class="cm-card"><h3>Entrar no Assistente</h3><form class="cm-login-form"><label>E-mail<input class="cm-login-email cm-input" type="email" autocomplete="email" required></label><button class="cm-btn cm-primary cm-full" type="submit">Entrar</button><p class="cm-login-message" role="status"></p></form><a class="cm-btn cm-full" href="${plansUrl.href}" target="_blank" rel="noopener noreferrer">Conhecer planos</a></section>`;
-      const loginEmailInput=panel.querySelector('.cm-login-email');
-      loginEmailInput.oninvalid=()=>loginEmailInput.setCustomValidity(loginEmailInput.validity.valueMissing?'Informe seu e-mail.':'E-mail inválido. Confira o endereço digitado.');
-      loginEmailInput.oninput=()=>loginEmailInput.setCustomValidity('');
-      panel.querySelector('.cm-login-form').onsubmit=async event=>{
-        event.preventDefault();
-        const form=event.currentTarget, button=form.querySelector('button'), status=form.querySelector('.cm-login-message');
-        button.disabled=true;status.textContent='Verificando acesso…';
-        const result=await chrome.runtime.sendMessage({type:'ASSISTENTE_SIAP_EMAIL_SIGN_IN',email:loginEmailInput.value.trim()}).catch(()=>null);
-        if(result?.ok){model.license=result.license;model.accountEmail=result.license.accountEmail;model.sessionRequired=false;render();refreshActivitySiteStatus();return;}
-        button.disabled=false;
-        const messages={invalid_email:'E-mail inválido. Confira o endereço digitado.',no_active_access:'Você não tem permissão para entrar. Conheça os planos abaixo.',forbidden_origin:'Esta instalação do Assistente não está autorizada.',account_check_failed:'Não foi possível consultar seu acesso agora. Tente novamente.',device_session_create_failed:'Não foi possível concluir sua entrada. Tente novamente.'};
-        status.textContent=messages[result?.code]||'Não foi possível verificar o acesso. Tente novamente.';
-      };
+      renderEmailSignIn();
       updateOperationStatus();
       return;
     }
-    if (model.license && model.license.active !== true && !finishingAuthorizedFreeWork()) {
+    if (model.license && (model.license.active !== true || coordinatorExpired) &&
+      (coordinatorExpired || !finishingAuthorizedFreeWork()) &&
+      !(coordinatorPage && model.license.mode === "external" && model.license.status === "free")) {
       panel.querySelector(".cm-body").innerHTML = `${announcementCard()}${licenseCard()}${logCard()}`;
       updateOperationStatus();
       return;
     }
+    if (model.page.startsWith('cre-')) {
+      window.SiapCrePeiPanel?.mount(panel.querySelector('.cm-body'), model.page, model.license);
+      updateOperationStatus();
+      return;
+    }
     if (coordinatorPage) {
-      window.SiapCoordinatorPanel?.mount(panel.querySelector('.cm-body'), model.page);
+      window.SiapCoordinatorPanel?.mount(panel.querySelector('.cm-body'), model.page, model.license);
       updateOperationStatus();
       return;
     }
     panel.querySelector(".cm-body").innerHTML = `
+      ${teacherFreeExhausted ? licenseCard() : ""}
       ${announcementCard()}
       ${contextCard()}
       <section class="cm-card"><h3>Diagnóstico</h3>
@@ -750,7 +824,7 @@
       </section>
       ${workCard(pending, peiControls)}
       ${logCard()}
-      ${licenseCard()}`;
+      ${teacherFreeExhausted ? "" : licenseCard()}`;
     updateOperationStatus();
     bindPanelEvents();
     const multiCount = panel.querySelector("#cm-multi-count");
@@ -1411,14 +1485,29 @@
     return concisePlanningText(value, 3, shorter ? 30 : 45);
   }
 
-  function updateLessonMultiProgress(completed, total, state = "running") {
+  function planningGenerationStopReason(error) {
+    if (error?.code === "free_limit_reached") {
+      const uses = { ...model.license?.freeUses, ...error.license?.freeUses };
+      const remaining = [["Conteúdo", "content"], ["Frequência", "attendance"], ["PEI", "pei"]]
+        .map(([label, key]) => [label, Math.max(0, Number(uses[key]) || 0)])
+        .filter(([, count]) => count > 0)
+        .map(([label, count]) => `${label} (${count} ${count === 1 ? "uso" : "usos"})`);
+      const others = remaining.length > 1 ? `${remaining.slice(0, -1).join(", ")} e ${remaining.at(-1)}` : remaining[0];
+      return `Serviço interrompido: os usos gratuitos de Planejamento terminaram. ${others ? `Você ainda tem usos em outros recursos: ${others}.` : "Consulte os usos dos outros recursos em Licença de teste."}`;
+    }
+    if (error?.code === "license_expired") return "Serviço interrompido: seu período de acesso terminou. Confira a renovação para continuar usando o Assistente SIAP.";
+    return error?.message || "Não foi possível concluir a geração. Tente novamente.";
+  }
+
+  function updateLessonMultiProgress(completed, total, state = "running", reason = "") {
     const safeTotal = Math.max(1, Number(total) || 1);
     const safeCompleted = Math.max(0, Math.min(safeTotal, Number(completed) || 0));
     const previous = model.lessonMultiProgress;
     if (previous?.state === "running" && state === "running" && previous.total === safeTotal) completed = Math.max(safeCompleted, previous.completed);
     else completed = safeCompleted;
     total = safeTotal;
-    model.lessonMultiProgress = { completed, total, state };
+    reason = state === "error" ? reason || previous?.reason || "" : "";
+    model.lessonMultiProgress = { completed, total, state, reason };
     const progress = panel.querySelector("#cm-multi-progress");
     if (!progress) return;
     const percentage = Math.round((completed / total) * 100);
@@ -1430,6 +1519,14 @@
     bar.setAttribute("aria-valuemax", String(total));
     bar.setAttribute("aria-valuenow", String(completed));
     bar.querySelector(".cm-multi-progress-fill").style.width = `${percentage}%`;
+    let detail = progress.querySelector(".cm-multi-progress-reason");
+    if (!detail) {
+      detail = document.createElement("p");
+      detail.className = "cm-multi-progress-reason";
+      progress.append(detail);
+    }
+    detail.textContent = reason;
+    detail.hidden = !reason;
   }
 
   function lessonMultiPreviewCard(preview, currentLesson, topics, batch) {
@@ -1483,8 +1580,21 @@
   async function generateLessonMultiPreview() {
     if (model.lessonMultiProgress?.state === "running") return;
     model.planningActionFeedback = "";
-    const currentLesson = Number(document.getElementById("cphFuncionalidade_cphCampos_txtNumeroAula")?.value);
     const requestedCount = Number(panel.querySelector("#cm-multi-count")?.value);
+    const license = model.license;
+    if (license?.mode === "external" && !["grant_ended", "expired"].includes(license.status) && Number(license.freeUses?.planning || 0) <= 0) {
+      const reason = planningGenerationStopReason({ code:"free_limit_reached", license });
+      updateLessonMultiProgress(0, requestedCount, "error", reason);
+      addLog(reason);
+      return;
+    }
+    if (["grant_ended", "expired"].includes(license?.status)) {
+      const reason = planningGenerationStopReason({ code:"license_expired", license });
+      updateLessonMultiProgress(0, requestedCount, "error", reason);
+      addLog(reason);
+      return;
+    }
+    const currentLesson = Number(document.getElementById("cphFuncionalidade_cphCampos_txtNumeroAula")?.value);
     const topics = planningObjectiveTopics();
     if (!Number.isInteger(currentLesson) || currentLesson < 1 || !Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 20 || !topics.length) {
       return addLog("Informe de 1 a 20 aulas e confira os objetivos disponíveis no SIAP.");
@@ -1560,7 +1670,13 @@
                 ? { ...draftPayload, guidance:`${draftPayload.guidance} A avaliação anterior terminou incompleta. Entregue uma frase completa, com procedimento e aprendizagem a observar.` }
                 : draftPayload });
             } finally { activeRequestIds.delete(requestId); }
-            if (!result?.ok || !Array.isArray(result.fields) || result.fields.length !== 4) throw new Error(result?.message || `Falha na prévia da aula ${slot.lesson} da turma ${slot.classroom}.`);
+            if (!result?.ok || !Array.isArray(result.fields) || result.fields.length !== 4) {
+              const error = new Error(result?.message || `Falha na prévia da aula ${slot.lesson} da turma ${slot.classroom}.`);
+              error.code = result?.code;
+              error.license = result?.license;
+              if (result?.license) model.license = result.license;
+              throw error;
+            }
             aiDurationMs += Number(result.durationMs) || 0;
             fields = result.fields.map((field) => String(field || "").trim());
             fields[3] = completeEvaluationText(fields[3], conciseEvaluation);
@@ -1590,8 +1706,9 @@
       addLog(`${plans.length} prévia(s) gerada(s) em ${elapsedSeconds}s${aiTime} para quadradinhos em branco${count < requestedCount ? `; havia somente ${count} aula(s) disponível(is) nesta e nas próximas quinzenas` : ""}. Nenhuma aula foi salva.`);
     } catch (error) {
       previewCancelled = true;
-      updateLessonMultiProgress(completed || 0, count, "error");
-      addLog(error?.message || "Não foi possível gerar as prévias. Nenhuma aula foi salva.");
+      const reason = planningGenerationStopReason(error);
+      updateLessonMultiProgress(completed || 0, count, "error", reason);
+      addLog(reason);
     } finally {
       setOperationStatus("");
       if (button?.isConnected) button.disabled = false;
@@ -4416,13 +4533,19 @@
     }
   }
 
+  window.addEventListener("assistente-siap-cre-license", (event) => {
+    if (!model.page.startsWith('cre-') || !event.detail) return;
+    model.license = event.detail;
+    render();
+  });
+
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message?.type === "ASSISTENTE_SIAP_LICENSE_UPDATED") {
       model.license = message.license || null;
       if (message.license && 'accountEmail' in message.license) model.accountEmail = message.license.accountEmail;
       model.sessionRequired = !message.license;
-      if (!message.license) { model.accountEmail = null; window.SiapExamPanel?.resetAccount?.(); window.SiapEssayPanel?.resetAccount?.(); }
-      if (model.license?.active !== true && !finishingAuthorizedFreeWork()) lockAssistantAfterExpiry();
+      if (!message.license) { model.accountEmail = null; window.SiapExamPanel?.resetAccount?.(); window.SiapEssayPanel?.resetAccount?.(); window.SiapCrePeiPanel?.resetAccount?.(); }
+      if (model.license?.active !== true && !finishingAuthorizedFreeWork()) { window.SiapCrePeiPanel?.resetAccount?.(); lockAssistantAfterExpiry(); }
       render();
       refreshActivitySiteStatus();
       respond({ ok:true });

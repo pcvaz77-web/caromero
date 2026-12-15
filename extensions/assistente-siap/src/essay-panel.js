@@ -28,7 +28,7 @@
       ${duplicated?'<div class="cm-alert">Há duas redações confirmadas para o mesmo aluno. Corrija a duplicidade no celular antes de enviar.</div>':''}
       ${items.length?`<details><summary>Resultados da turma</summary>${items.map(i=>`<p>${escape(now.roster.find(r=>r.id===(i.review?.studentId||i.selectedStudentId))?.name||'Aluno não encontrado')} — ${i.review?.reviewed?`${Number(i.review.score).toFixed(1).replace('.',',')} · conferida`:i.status==='ready'?'conferir no celular':i.status==='error'?'erro de leitura':i.status==='processing'?'analisando':'aguardando'}</p>`).join('')}</details>`:''}
       <label class="cm-note"><input type="checkbox" data-essay-overwrite> Substituir notas já existentes desses alunos após conferência</label>
-      <button class="cm-btn cm-primary cm-full" type="button" data-essay-action="send" ${changed||duplicated||!unsent.length?'disabled':''}>Enviar ${unsent.length} nota(s) conferida(s) para o SIAP</button><p class="cm-note">As notas são preenchidas na coluna Produção Textual. Confira a grade antes de usar o botão do SIAP para salvar.</p>
+      <button class="cm-btn cm-primary cm-full" type="button" data-essay-action="send" ${changed||duplicated||!unsent.length?'disabled':''}>Enviar ${unsent.length} nota(s) conferida(s) para o SIAP</button><p class="cm-note">Aguarde a confirmação de gravação de cada nota pelo SIAP. Depois, confira a grade e use o botão do SIAP para enviar ao SIGE.</p>
       <button class="cm-btn cm-full" type="button" data-essay-action="close">Encerrar e apagar capturas</button>`}</section>`;
     if(state&&!changed&&window.qrcode){const qr=qrcode(0,'M');qr.addData(`${SiapExamConfig.origin}/essay.html#session=${state.room.id}&token=${state.room.mobile}`);qr.make();host.querySelector('[data-essay-qr]').innerHTML=qr.createSvgTag({cellSize:4,margin:16,scalable:true});}
     host.querySelector('[data-essay-action=default]')?.addEventListener('click',()=>{host.querySelectorAll('[data-essay-weight]').forEach(input=>input.value='2');message='Critérios padrão restaurados.';host.querySelector('[data-essay-message]').textContent=message;});
@@ -49,8 +49,9 @@
       await refresh();const records=(remote.items||[]).filter(i=>{if(i.kind!=='essay'||i.discarded||i.status!=='ready'||!i.review?.reviewed)return false;const row=snapshot.roster.find(r=>r.id===i.review.studentId);return !!row?.canFill&&(!state.applied.includes(i.review.studentId)||!row.existing||Number(row.existing.replace(',','.'))!==Number(i.review.score));});
       const ids=records.map(i=>i.review.studentId);if(new Set(ids).size!==ids.length)throw new Error('Há resultados duplicados para um aluno. Resolva antes de enviar.');
       const entries=records.map(i=>({studentId:i.review.studentId,score:i.review.score}));
-      Dom.preflight(snapshot,entries,overwrite);Dom.fill(snapshot,entries);
-      state.applied=[...new Set([...state.applied,...ids])];await save();message=`${entries.length} nota(s) preenchida(s) em Produção Textual. Confira e salve no SIAP.`;
+      Dom.preflight(snapshot,entries,overwrite);
+      for(const entry of entries){await Dom.fill(snapshot,[entry]);state.applied=[...new Set([...state.applied,entry.studentId])];await save();}
+      message=`${entries.length} nota(s) gravada(s) em Produção Textual pelo SIAP. Confira a grade antes de sair.`;
     }));
     host.querySelector('[data-essay-action=close]')?.addEventListener('click',()=>action(async()=>{await api('close');state=null;remote=null;await save();message='Sessão encerrada e capturas apagadas.';}));
   }

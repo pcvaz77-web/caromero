@@ -8,6 +8,9 @@ test('correção CEPI exige versão que reconhece os cartões de bloco',()=>{
   assert.equal(correction.supportsExtension('0.28.34'),true);
   assert.equal(correction.supportsExtension('0.28.35'),true);
   assert.equal(correction.supportsExtension(''),false);
+  assert.equal(correction.supportsSecondCall('0.28.215'),false);
+  assert.equal(correction.supportsSecondCall('0.28.216'),true);
+  assert.equal(correction.supportsSecondCall('0.28.217'),true);
 });
 
 test('bloco misto conserva 30 respostas e o gabarito vem das questões',()=>{

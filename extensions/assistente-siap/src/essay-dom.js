@@ -49,11 +49,29 @@
       if(row.existing && !overwrite && Number(row.existing.replace(',','.'))!==entry.score)throw new Error('Há notas já preenchidas. Marque a opção de substituir após conferir.');
     }
   }
-  function fill(snapshot,entries){
-    const events=['input','change'];
-    for(const entry of entries){const row=snapshot.roster.find(r=>r.id===entry.studentId);row.input.value=entry.score.toFixed(1).replace('.',',');}
-    for(const entry of entries){const row=snapshot.roster.find(r=>r.id===entry.studentId);for(const type of events)row.input.dispatchEvent(new Event(type,{bubbles:true}));}
-    for(const entry of entries){const row=snapshot.roster.find(r=>r.id===entry.studentId);if(Number(row.input.value.replace(',','.'))!==entry.score)throw new Error('O SIAP alterou uma nota durante o preenchimento. Confira a grade.');}
+  async function fill(snapshot,entries){
+    const doc=snapshot.roster[0]?.input?.ownerDocument;
+    if(!doc?.documentElement?.hasAttribute('data-assistente-siap-bridge'))throw new Error('A conexão com a página do SIAP não está pronta. Atualize a página e tente novamente.');
+    for(const entry of entries){
+      const row=snapshot.roster.find(r=>r.id===entry.studentId);
+      const requestId=crypto.randomUUID();
+      const value=entry.score.toFixed(1).replace('.',',');
+      await new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>{cleanup();reject(new Error('O SIAP não confirmou a gravação da nota. Confira a grade antes de sair.'));},23000);
+        const cleanup=()=>{clearTimeout(timeout);doc.removeEventListener('assistente-siap:essay-grade-result',onResult);};
+        const onResult=event=>{
+          let result;try{result=JSON.parse(String(event.detail||''));}catch{return;}
+          if(result.requestId!==requestId)return;
+          cleanup();
+          if(result.ok)resolve();else reject(new Error(result.error||'O SIAP não confirmou a gravação da nota.'));
+        };
+        doc.addEventListener('assistente-siap:essay-grade-result',onResult);
+        doc.dispatchEvent(new CustomEvent('assistente-siap:essay-grade',{
+          detail:JSON.stringify({requestId,studentId:entry.studentId,productionId:snapshot.productionId,value})
+        }));
+      });
+      if(Number(row.input.value.replace(',','.'))!==entry.score)throw new Error('O SIAP alterou uma nota durante a gravação. Confira a grade.');
+    }
   }
   return Object.freeze({supports,snapshot,preflight,fill});
 });

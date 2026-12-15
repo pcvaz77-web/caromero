@@ -25,6 +25,15 @@ test('segunda chamada embaralha dentro de cada disciplina sem separar resposta e
   assert.deepEqual(Array.from(secondCall(original),q=>q.id),Array.from(secondCall(original),q=>q.id));
 });
 
+test('ranking usa o gabarito da versão da segunda chamada registrada', () => {
+  const exam={id:'prova',kind:'bloco',status:'applied',academic_year:2026,bimester:4,stage:'fundamental_ii',block_number:5,class_ids:['turma'],subject_plan:[{subject:'História',count:2}],question_count:2};
+  const questions=[{test_id:'prova',number:1,subject:'História',correct_answer:'A'},{test_id:'prova',number:2,subject:'História',correct_answer:'B'}];
+  const result={test_id:'prova',student_id:'aluno',call_number:2,answers:['B','A'],second_call_version_id:'versao',reviewed_at:'2026-12-14'};
+  const report=ranking({tests:[exam],questions,results:[result],versions:[{id:'versao',test_id:'prova',answer_key:['B','A']}],students:[{id:'aluno',full_name:'Aluno',class_id:'turma',enrollment_status:'active'}],academicYear:2026,bimester:4,stage:'fundamental_ii'});
+  assert.equal(report.rows[0].correct,2);
+  assert.equal(report.rows[0].total,2);
+});
+
 test('cada disciplina de um bloco ocupa sua faixa mesmo quando professores começam fora de ordem', () => {
   const exam={id:'bloco-6',kind:'bloco',stage:'medio',block_number:6,subject_plan:plan('medio',6),question_count:30};
   assert.deepEqual(JSON.parse(JSON.stringify(subjectRange(exam,'Biologia'))),{start:1,end:15});

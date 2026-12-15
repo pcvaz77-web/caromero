@@ -11,7 +11,9 @@
   });
 
   const ROUTES = Object.freeze({
+    "/": "coordinator-home",
     "/Default.aspx": "coordinator-home",
+    "/default.aspx": "coordinator-home",
     "/LancamentoNotasModeloEdicao.aspx": "exam",
     "/LancamentoNotasModeloListagem.aspx": "exam",
     "/DiarioEscolarListagem.aspx": "diary",

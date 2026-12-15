@@ -10,9 +10,11 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'cepi-blocks.js'),
 const helperStart = source.indexOf('  const schoolHeaderExtra =');
 const helperEnd = source.indexOf('  const legacyRich =', helperStart);
 const lockStart = source.indexOf('  async function lockQuestionEditingForPrint(test,popup) {');
-const start = source.indexOf('  async function printTest(id,secondCall=false) {');
+const rowsStart = source.indexOf('  function rowsForSecondCallVersion(');
+const rowsEnd = source.indexOf('  function renderSecondCallVersions(', rowsStart);
+const start = source.indexOf('  async function printTest(id,secondCall=false,versionId=null) {');
 const end = source.indexOf('  function renderHeader()', start);
-assert.ok(helperStart >= 0 && helperEnd > helperStart && lockStart >= 0 && start > lockStart && end > start, 'Rotina de impressão não encontrada');
+assert.ok(helperStart >= 0 && helperEnd > helperStart && lockStart >= 0 && rowsStart > lockStart && rowsEnd > rowsStart && start > rowsEnd && end > start, 'Rotina de impressão não encontrada');
 
 test('gabarito da segunda chamada baixa as respostas correspondentes à ordem impressa',async()=>{
   const previewStart=source.indexOf('  function addExamPreviewActions(');
@@ -64,11 +66,13 @@ function setup({coordinator = true, complete = true, header = true, mixedSubject
     examHeader:header?{school_name:'Escola Exemplo',state_name:'Estado Exemplo',subtitle:headerSubtitle,instructions:headerInstructions,school_logo_data:'data:image/png;base64,ESCOLA',state_logo_data:'data:image/png;base64,ESTADO'}:null,schoolId:'escola-1',
     headerForm:()=>{headerFormOpened=true;},
     message:value=>{message=value;},esc:value=>String(value ?? ''),displayTitle:value=>value,
-    rich:()=>({render:value=>`<p>${value}</p>`,hydrate:async()=>{}}),db:{},
+    rich:()=>({render:value=>`<p>${value}</p>`,hydrate:async()=>{}}),
+    db:{rpc:async(_name,args)=>({data:{id:`versao-${popupCount}`,school_id:'escola-1',test_id:exam.id,version_number:popupCount,question_order:args.p_question_order,answer_key:args.p_question_order.map(id=>rows.find(row=>row.id===id).correct_answer)}})},
+    secondCallVersions:[],renderSecondCallVersions:()=>{},
     window:{CepiAnswerSheets:require('../cepi-answer-sheets.js'),CepiBlocks:blocksContext.window.CepiBlocks,open:()=>{popupCount++;return popup;}},Promise
   };
-  vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(lockStart,source.indexOf('  async function printAnswerSheet(',lockStart))+'\nfunction addExamPreviewActions(){}\n'+source.slice(start,end)+'\nglobalThis.printTest = printTest;',context);
-  return {print:()=>context.printTest(exam.id),printSecondCall:()=>context.printTest(exam.id,true),clickPrint:()=>printButton.onclick(),result:()=>({printed,html,message,popupCount,headerFormOpened})};
+  vm.runInNewContext(source.slice(helperStart,helperEnd)+source.slice(lockStart,source.indexOf('  async function printAnswerSheet(',lockStart))+'\nfunction addExamPreviewActions(){}\n'+source.slice(rowsStart,rowsEnd)+source.slice(start,end)+'\nglobalThis.printTest = printTest;',context);
+  return {print:()=>context.printTest(exam.id),printSecondCall:()=>context.printTest(exam.id,true),printVersion:id=>context.printTest(exam.id,true,id),clickPrint:()=>printButton.onclick(),result:()=>({printed,html,message,popupCount,headerFormOpened})};
 }
 
 test('cada clique na segunda chamada prepara outra ordem sem alterar a prova original',async()=>{
@@ -77,7 +81,10 @@ test('cada clique na segunda chamada prepara outra ordem sem alterar a prova ori
   const first=fixture.result().html;
   await fixture.printSecondCall();
   const second=fixture.result().html;
-  assert.notEqual(second,first);
+  const order=html=>[...html.matchAll(/<strong class="question-number">QUESTÃO \d+<\/strong><p>([^<]+)<\/p>/g)].map(match=>match[1]);
+  assert.notDeepEqual(order(second),order(first));
+  await fixture.printVersion('versao-1');
+  assert.equal(fixture.result().html,first);
   assert.equal(fixture.result().printed,false);
   for(const statement of ['Leia o texto.','Escolha a ideia principal.','Terceira questão.']){
     assert.match(first,new RegExp(statement.replaceAll('.','\\.')));

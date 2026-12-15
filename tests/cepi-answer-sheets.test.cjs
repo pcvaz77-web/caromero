@@ -1,6 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const sheets = require('../cepi-answer-sheets.js');
+const correction=require('../cepi-correction.js');
 const vm=require('node:vm');
 const {readFileSync}=require('node:fs');
 
@@ -65,6 +66,22 @@ test('gabarito oficial usa as respostas salvas, na ordem, com acesso separado',(
   const html=sheets.officialHtml(sheets.prepare(exam,questions),'Escola Exemplo');
   assert.equal((html.match(/bubble filled/g)||[]).length,15);
   assert.match(html,/GABARITO OFICIAL/);
+});
+
+test('cartão, gabarito oficial e QR da segunda chamada usam a mesma ordem',()=>{
+  const exam={id:'exam-2',title:'BLOCO 5 · 2ª CHAMADA · VERSÃO 1',question_count:2,answer_format:'ABCD'};
+  const rows=[
+    {test_id:'exam-2',number:1,subject:'História',correct_answer:'B'},
+    {test_id:'exam-2',number:2,subject:'História',correct_answer:'A'}
+  ];
+  const prepared=sheets.prepare(exam,rows);
+  const cards=sheets.studentHtml(prepared,'Escola Exemplo',1);
+  const official=sheets.officialHtml(prepared,'Escola Exemplo');
+  const key=correction.key(prepared);
+  assert.match(cards,/2ª CHAMADA · VERSÃO 1/);
+  assert.match(official,/2ª CHAMADA · VERSÃO 1/);
+  assert.deepEqual(key.answers,['B','A']);
+  assert.equal((official.match(/bubble filled/g)||[]).length,2);
 });
 
 test('data opcional aparece no alto dos cartões e do gabarito oficial',()=>{

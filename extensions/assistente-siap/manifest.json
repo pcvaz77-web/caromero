@@ -48,9 +48,16 @@
         "src/essay-panel.js",
         "src/coordinator-dom.js",
         "src/coordinator-pdf.js",
+        "src/vendor/jspdf.umd.min.js",
+        "src/coordinator-diary-pdf.js",
+        "src/coordinator-pei-pdf.js",
+        "src/coordinator-export.js",
         "src/coordinator-panel.js",
+        "src/cre-pei-export.js",
+        "src/cre-pei-panel.js",
         "src/revisa-goias-2026-b4.js",
         "src/revisa-goias-2026-extra.js",
+        "src/email-code-ui.js",
         "src/content.js"
       ],
       "matches": [
@@ -88,7 +95,7 @@
     "storage"
   ],
   "update_url": "https://clients2.google.com/service/update2/crx",
-  "version": "0.28.143",
+  "version": "0.28.216",
   "web_accessible_resources": [
     {
       "matches": [
@@ -96,6 +103,7 @@
       ],
       "resources": [
         "src/carometro-icon.svg",
+        "icons/carometro-icon-192.png",
         "src/vendor/pdf.worker.min.js"
       ]
     }

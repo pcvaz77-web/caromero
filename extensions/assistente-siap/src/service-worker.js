@@ -1,5 +1,6 @@
 importScripts("exam-config.js", "exam-worker.js");
 const AI_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/generate-siap-ai-draft";
+const EMAIL_CODE_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/siap-exam-email-code";
 const COORDINATOR_REVIEW_ENDPOINT = "https://ppkndfwmqdmomkjoemre.supabase.co/functions/v1/review-siap-coordinator";
 const SUPABASE_ANON_KEY = "sb_publishable_i9jmKG8G71dlwz_K-Eg3sA_StMOS1Jn";
 const ACTIVITY_SETTING_URL = "https://ppkndfwmqdmomkjoemre.supabase.co/rest/v1/platform_settings?select=show_activity_site&id=eq.true";
@@ -145,6 +146,33 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if(response.ok&&action==='close'){const stored=await chrome.storage.session.get('carometroCepiExamRoom');if(stored.carometroCepiExamRoom?.id===room)await chrome.storage.session.remove('carometroCepiExamRoom');}
       respond(response.ok ? data : {ok:false,error:data.error||'Correção indisponível.',status:response.status});
     })().catch(error=>respond({ok:false,error:error.message||'Correção indisponível.'}));
+    return true;
+  }
+  if (message?.type === 'ASSISTENTE_SIAP_EMAIL_CODE_REQUEST') {
+    const email=typeof message.email==='string'?message.email.trim().toLowerCase():'';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254) {respond({ok:false,code:'invalid_email'});return;}
+    callAssistantApi({},{action:'request_email_code',email},undefined,undefined,EMAIL_CODE_ENDPOINT)
+      .then(({response,data})=>respond(response.ok&&data?.ok?{ok:true}:{ok:false,code:data?.code||'code_request_failed'}))
+      .catch(()=>respond({ok:false,code:'code_request_failed'}));
+    return true;
+  }
+  if (message?.type === 'ASSISTENTE_SIAP_EMAIL_CODE_VERIFY') {
+    const email=typeof message.email==='string'?message.email.trim().toLowerCase():'';
+    const code=typeof message.code==='string'?message.code.trim():'';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254 || !/^\d{6}$/.test(code)) {respond({ok:false,code:'invalid_code'});return;}
+    const generation=++accountGeneration;
+    (async()=>{
+      const {response,data}=await callAssistantApi({},{action:'verify_email_code',email,code},undefined,undefined,EMAIL_CODE_ENDPOINT);
+      if(generation!==accountGeneration) return respond({ok:false,code:'ASSISTANT_SIGNED_OUT'});
+      if(!response.ok||!data?.ok) return respond({ok:false,code:data?.code||'code_check_failed'});
+      const expiresAt=Date.parse(data.expiresAt||'');
+      if(typeof data.deviceToken!=='string'||!Number.isFinite(expiresAt)) return respond({ok:false,code:'DEVICE_SESSION_INVALID'});
+      await chrome.storage.session.remove('carometroAiSession');
+      await clearExamAccountState();
+      await chrome.storage.local.set({assistantSignedOut:false,carometroAiDeviceSession:{deviceToken:data.deviceToken,expiresAt,accountEmail:email}});
+      await broadcastLicense(data.license);
+      respond({ok:true,license:data.license});
+    })().catch(()=>respond({ok:false,code:'code_check_failed'}));
     return true;
   }
   if (message?.type === 'ASSISTENTE_SIAP_EMAIL_SIGN_IN') {
@@ -332,6 +360,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (!response.ok || data?.ok !== true) {
         const messages = {
           free_limit_reached:"O limite gratuito desta função terminou. Assine para continuar.",
+          coordinator_trial_required:"Inicie a conferência pelo painel da coordenação para verificar os usos disponíveis.",
+          invalid_cre_filters:"No teste grátis da CRE, escolha um município, uma escola e um bimestre específicos.",
+          usage_check_failed:"Não foi possível conferir os usos do teste grátis agora. Tente novamente; nenhum novo uso foi confirmado.",
           license_expired:"Seu acesso ao Assistente SIAP terminou. Assine para continuar utilizando o assistente.",
           guidance_not_followed:"O Assistente não conseguiu cumprir toda a orientação nesta tentativa. Nenhum campo foi preenchido nem houve consumo de uso. Você pode tentar gerar novamente sem alterar sua orientação.",
           upstream_timeout:"A IA demorou além do limite do servidor. Tente novamente; nada foi salvo.",
@@ -354,7 +385,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       if (data?.license) {
         try { await broadcastLicense(data.license); } catch {}
       }
-      reply({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], reviews:Array.isArray(data.reviews) ? data.reviews : [], license:data.license || null, durationMs:data.durationMs || null });
+      reply({ ok:true, fields:Array.isArray(data.fields) ? data.fields : [], reviews:Array.isArray(data.reviews) ? data.reviews : [], license:data.license || null, usage:data.usage || null, durationMs:data.durationMs || null });
     })().catch(() => reply({ ok:false, code:"AI_CONNECTION_FAILED", message:"Ocorreu um erro inesperado na extensão. Tente gerar a prévia novamente." }))
       .finally(() => { if (aiRequests.get(requestId) === request) aiRequests.delete(requestId); });
     return true;

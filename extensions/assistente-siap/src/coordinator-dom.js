@@ -131,7 +131,7 @@
     const rows = [...(table?.rows || [])].slice(1).map((row) => {
       const cells = [...row.cells].map(text);
       const action = row.getAttribute?.("onclick")?.match(/__doPostBack\('([^']+)'\s*,\s*'([^']+)'\)/);
-      return cells.length >= 8 ? { bimester: cells[2], series: cells[4], shift: cells[5],
+      return cells.length >= 8 ? { bimester: cells[2], composition: cells[3], series: cells[4], shift: cells[5],
         subject: cells[6], classroom: cells[7], ...(action ? { selectTarget: action[1],
           selectArgument: action[2] } : {}) } : null;
     }).filter(Boolean);

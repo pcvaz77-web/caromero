@@ -6,6 +6,13 @@
   "use strict";
 
   const clean = (value) => String(value || "").replace(/\s+/g, " ").trim();
+  const attendanceStatus = (marks) => {
+    if (!marks.length) return "unconfirmed";
+    if (marks.some((mark) => /^F$/i.test(mark))) return "confirmed";
+    if (marks.every((mark) => /^[-–—]{1,2}$/.test(mark))) return "ignored";
+    if (marks.every((mark) => !mark || /^[-–—]{1,2}$/.test(mark))) return "missing";
+    return "unconfirmed";
+  };
   const detachedAssistantText = /(?:se voc[eê] (?:precisar|quiser|desejar) de mais alguma coisa|posso (?:ajudar|adaptar|elaborar) (?:outras?|mais) (?:atividades?|vers[oõ]es?|sugest[oõ]es?)|como (?:modelo de linguagem|assistente de ia))/i;
 
   function extractPeiContext(pages) {
@@ -51,15 +58,24 @@
     try {
       const documentPdf = await loading.promise;
       if (documentPdf.numPages > 60) throw new Error("O relatório excede 60 páginas.");
-      const pages = [];
-      for (let number = 1; number <= documentPdf.numPages; number++) {
+      const pages = new Array(documentPdf.numPages);
+      const concurrency = Math.min(3, Math.max(1, Number(options.concurrency) || 1));
+      let completed = 0;
+      for (let start = 0; start < documentPdf.numPages; start += concurrency) {
         if (options.signal?.aborted) throw new DOMException("Cancelado", "AbortError");
-        const page = await documentPdf.getPage(number);
-        const content = await page.getTextContent();
-        pages.push({ width: page.view[2] - page.view[0], height: page.view[3] - page.view[1], items: content.items.map((item) => ({
-          text: clean(item.str), x: item.transform?.[4] || 0, y: item.transform?.[5] || 0
-        })) });
-        options.onProgress?.(number, documentPdf.numPages);
+        const numbers = Array.from({ length:Math.min(concurrency, documentPdf.numPages - start) },
+          (_, index) => start + index + 1);
+        const opened = await Promise.allSettled(numbers.map(async (number) => {
+          const page = await documentPdf.getPage(number);
+          const content = await page.getTextContent();
+          pages[number - 1] = { width: page.view[2] - page.view[0], height: page.view[3] - page.view[1],
+            items: content.items.map((item) => ({
+              text: clean(item.str), x: item.transform?.[4] || 0, y: item.transform?.[5] || 0
+            })) };
+          options.onProgress?.(++completed, documentPdf.numPages);
+        }));
+        const failure = opened.find((result) => result.status === "rejected");
+        if (failure) throw failure.reason;
       }
       return pages;
     } finally { await loading.destroy(); }
@@ -92,8 +108,13 @@
         if (teacher) current.teacher = clean(teacher.text.replace(/^Professor:\s*/i, ""));
         const heading = segment.filter((item) => /^(Expectativas de aprendizagem|Conteúdos Propostos|Estratégias\/Metodologias|Procedimentos e|instrumentos de avaliação)/i.test(item.text));
         if (heading.length) current.tableStarted = true;
+        // O SIAP repete a identificação do relatório em cada página. Quando os
+        // títulos da tabela ficaram na folha anterior, o texto do professor só
+        // começa abaixo desse cabeçalho repetido.
+        const repeatedHeaderEnd = items.find((item) => /^Denomina[çc][aã]o\/Laudo:/i.test(item.text))?.y;
         const bodyTop = heading.length ? Math.min(...heading.map((item) => item.y)) - 7 :
-          current.tableStarted ? (page.height || 842) - 55 : null;
+          current.tableStarted ? Math.min((page.height || 842) - 55,
+            repeatedHeaderEnd == null ? Infinity : repeatedHeaderEnd - 12) : null;
         const width = page.width || 595;
         for (const item of segment) {
           if (!item.text || item.y < 45) continue;
@@ -196,17 +217,20 @@
         date: `${String(day.text).padStart(2, "0")}/${String(monthNumber[month.text]).padStart(2, "0")}/${year}` } : null;
     }).filter(Boolean).filter((entry) => dateOf(entry.day, entry.month) < cutoff);
     const frequencyRows = new Map(orderRows(frequencyPage).map((row) => [row.order, row.y]));
-    const missingAttendance = [];
+    const missingAttendance = [], unconfirmedAttendance = [];
+    let attendanceDates = 0;
     for (const entry of dates) {
-      let marked = 0, blank = 0;
+      const marks = [];
       for (const student of roster.values()) {
         if (student.inactive || !frequencyRows.has(student.order)) continue;
         const y = frequencyRows.get(student.order);
         const mark = frequencyItems.find((item) => Math.abs(item.y - y) < 1.5 && Math.abs(item.x - entry.x) < 5);
-        if (mark && /^(?:•|F|P)$/i.test(mark.text)) marked++;
-        else if (mark && /^[-–—]{1,2}$/.test(mark.text)) blank++;
+        marks.push(mark?.text || "");
       }
-      if (!marked && blank) missingAttendance.push(entry.date);
+      const status = attendanceStatus(marks);
+      if (status !== "ignored") attendanceDates++;
+      if (status === "missing") missingAttendance.push(entry.date);
+      else if (status === "unconfirmed") unconfirmedAttendance.push(entry.date);
     }
 
     const gradeItems = filled(gradePage);
@@ -243,7 +267,7 @@
     }
     return { teacher: field("Professor:"), subject: field("Disciplina:"), classroom: field("Turma:"),
       year, rosterCount: [...roster.values()].filter((item) => !item.inactive).length,
-      missingAttendance, grades, content };
+      attendanceDates, missingAttendance, unconfirmedAttendance, grades, content };
   }
 
   function decodeDiaryPage(source) {
@@ -275,6 +299,10 @@
     throw new Error("Relatório do SIAP incompleto.");
   }
 
+  function diaryReportPath(openingHtml) {
+    return String(openingHtml || "").match(/\b(NotasModeloEdicao|NotasEdicao)\.aspx\?rel=true\b/i)?.[0] || "";
+  }
+
   function extractDiaryHtml(doc, today = new Date()) {
     const tables = [...doc.querySelectorAll("table")];
     const cells = (row) => [...(row?.cells || [])].map((cell) => clean(cell.textContent));
@@ -282,13 +310,19 @@
     const rosterTable = find(/^Ord\.\s*\|\s*Matrícula\s*\|\s*Alunos/i);
     const frequencyTable = tables.find((table) => /^Ord\.$/i.test(cells(table.rows[0])[0]) &&
       /^\d{1,2}\s+[A-Z]{3}$/.test(cells(table.rows[0])[1] || ""));
-    const gradeTable = find(/Média Bimestral Final/i);
+    const gradeTable = tables.find((table) => {
+      const heading = cells(table.rows[0]);
+      return /^Ord\.$/i.test(heading[0] || "") && /^Alunos$/i.test(heading[1] || "") && heading.length > 2;
+    });
     const contentTable = find(/^Dias\s*\|\s*Conteúdos Ministrados/i);
     const header = tables.find((table) => cells(table.rows[0]).includes("Turma:"));
-    if (!rosterTable || !frequencyTable || !gradeTable || !contentTable || !header)
-      throw new Error("O relatório do SIAP não contém as quatro tabelas esperadas.");
+    if (!rosterTable || !frequencyTable || !contentTable || !header)
+      throw new Error("O relatório do SIAP não contém as tabelas de alunos, frequência e conteúdo.");
     const headerCells = [...cells(header.rows[0]), ...cells(header.rows[1])];
     const value = (label) => headerCells[headerCells.indexOf(label) + 1] || "";
+    const ungraded = /^ESTUDO ORIENTADO\b/i.test(value("Disciplina:"));
+    if (!gradeTable && !ungraded)
+      throw new Error("O relatório do SIAP não contém a tabela de notas esperada.");
     const year = Number(value("Ano:")) || today.getFullYear();
     const monthNumber = { JAN: 1, FEV: 2, MAR: 3, ABR: 4, MAI: 5, JUN: 6,
       JUL: 7, AGO: 8, SET: 9, OUT: 10, NOV: 11, DEZ: 12 };
@@ -310,35 +344,38 @@
       const values = cells(row);
       return [Number(values[0]), values];
     }));
-    const missingAttendance = [];
+    const missingAttendance = [], unconfirmedAttendance = [];
+    let attendanceDates = 0;
     for (const [index, label] of cells(frequencyTable.rows[0]).entries()) {
       if (!index) continue;
       const date = parsedDate(label);
       if (!date?.past) continue;
-      let marked = 0, blank = 0;
+      const marks = [];
       for (const student of roster.values()) {
         if (student.inactive) continue;
-        const mark = attendance.get(student.order)?.[index] || "";
-        if (/^(?:•|F|P)$/i.test(mark)) marked++;
-        else if (/^[-–—]{1,2}$/.test(mark)) blank++;
+        marks.push(attendance.get(student.order)?.[index] || "");
       }
-      if (!marked && blank) missingAttendance.push(date.label);
+      const status = attendanceStatus(marks);
+      if (status !== "ignored") attendanceDates++;
+      if (status === "missing") missingAttendance.push(date.label);
+      else if (status === "unconfirmed") unconfirmedAttendance.push(date.label);
     }
-    const gradeHeader = cells(gradeTable.rows[0]);
-    const finalIndex = gradeHeader.findIndex((value) => /Média Bimestral Final/i.test(value));
-    const grades = { belowSix: [], zero: [], blank: [] };
-    for (const row of [...gradeTable.rows].slice(1)) {
-      const values = cells(row), student = roster.get(Number(values[0]));
-      if (!student || student.inactive) continue;
-      const final = values[finalIndex] || "";
-      if (!final || /^[-–—]{1,2}$/.test(final)) {
-        grades.blank.push({ order: student.order, name: student.name });
-        continue;
+    const grades = { applicable: !ungraded, belowSix: [], zero: [], blank: [] };
+    if (!ungraded) {
+      const finalIndex = cells(gradeTable.rows[0]).length - 1;
+      for (const row of [...gradeTable.rows].slice(1)) {
+        const values = cells(row), student = roster.get(Number(values[0]));
+        if (!student || student.inactive) continue;
+        const final = values[finalIndex] || "";
+        if (!final || /^[-–—]{1,2}$/.test(final)) {
+          grades.blank.push({ order: student.order, name: student.name });
+          continue;
+        }
+        const score = Number(final.replace(",", "."));
+        if (!Number.isFinite(score)) continue;
+        if (!score) grades.zero.push({ order: student.order, name: student.name });
+        if (score > 0 && score < 6) grades.belowSix.push({ order: student.order, name: student.name, score });
       }
-      const score = Number(final.replace(",", "."));
-      if (!Number.isFinite(score)) continue;
-      if (!score) grades.zero.push({ order: student.order, name: student.name });
-      if (score > 0 && score < 6) grades.belowSix.push({ order: student.order, name: student.name, score });
     }
     const content = { done: 0, justified: 0, missing: [] };
     for (const row of [...contentTable.rows].slice(1)) {
@@ -351,9 +388,10 @@
     }
     return { teacher: value("Professor:"), subject: value("Disciplina:"), classroom: value("Turma:"),
       year, rosterCount: [...roster.values()].filter((student) => !student.inactive).length,
-      missingAttendance, grades, content };
+      attendanceDates,
+      missingAttendance, unconfirmedAttendance, grades, content };
   }
 
   return Object.freeze({ pdfUrl, readPdf, readPdfBytes, extractPeiContext, extractPei, extractDiary,
-    extractDiaryDetails, decodeDiaryPage, extractDiaryHtml });
+    extractDiaryDetails, decodeDiaryPage, diaryReportPath, extractDiaryHtml });
 });

@@ -4,15 +4,16 @@
   else root.CepiCorrection=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
-  function supportsExtension(version) {
+  function supportsVersion(version, minimum) {
     const parts=String(version||'').split('.').map(Number);
     if(parts.length!==3||parts.some(part=>!Number.isInteger(part)||part<0))return false;
-    const minimum=[0,28,34];
     for(let index=0;index<3;index++){
       if(parts[index]!==minimum[index])return parts[index]>minimum[index];
     }
     return true;
   }
+  const supportsExtension=version=>supportsVersion(version,[0,28,34]);
+  const supportsSecondCall=version=>supportsVersion(version,[0,28,216]);
   function key(prepared) {
     const rows=Array.isArray(prepared?.rows)?prepared.rows:[];
     if(rows.length!==prepared?.answers?.length||rows.some((row,index)=>row.number!==index+1||!String(row.subject||'').trim()))throw new Error('A prova precisa ter todas as questões numeradas e vinculadas à disciplina antes de gerar o QR Code.');
@@ -53,5 +54,5 @@
       window.postMessage({source:'CAROMETRO_WEB',type:'CAROMETRO_CEPI_EXAM_REQUEST',requestId,action,room,token,body,accessToken},window.location.origin);
     });
   }
-  return Object.freeze({key,reviewedItems,request,supportsExtension});
+  return Object.freeze({key,reviewedItems,request,supportsExtension,supportsSecondCall});
 });
